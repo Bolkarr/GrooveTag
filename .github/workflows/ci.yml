@@ -25,3 +25,17 @@ jobs:
       - run: cargo +stable fmt --check
       - run: cargo +stable build --locked
       - run: cargo +stable test --locked
+      - name: Package Linux preview
+        run: |
+          mkdir GrooveTag-Rust
+          strip -o GrooveTag-Rust/groovetag target/debug/groovetag
+          cp README.md LICENSE GrooveTag-Rust/
+          tar -czf GrooveTag-linux-x86_64.tar.gz GrooveTag-Rust
+          sha256sum GrooveTag-linux-x86_64.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: GrooveTag-linux-preview
+          path: |
+            GrooveTag-linux-x86_64.tar.gz
+            SHA256SUMS
+          retention-days: 14

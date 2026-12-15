@@ -104,7 +104,8 @@ fn online_mapping_and_path_import() -> Result<()> {
         pattern: "%1/%3/%6 - %2".into(),
         ..Default::default()
     };
-    app.open(root)?;
+    app.navigate(root);
+    wait_scan(&mut app);
     app.songs[0].selected = true;
     let jobs = app.plan()?;
     assert_eq!(&jobs[0].tags[..3], ["Björk", "Snow", "Archive"]);
@@ -122,8 +123,10 @@ fn online_mapping_and_path_import() -> Result<()> {
     });
     app.jobs = app.plan()?;
     app.save()?;
+    wait_scan(&mut app);
     assert_eq!(read(&path)?.tags[1], "Sun");
     app.revert()?;
+    wait_scan(&mut app);
     assert_eq!(read(&path)?.tags[1], "");
     app.songs[0].selected = true;
     app.tab = 1;
@@ -132,5 +135,89 @@ fn online_mapping_and_path_import() -> Result<()> {
     std::fs::write(&path, b"changed")?;
     assert!(apply(root, &job, None).is_err());
     assert_eq!(std::fs::read(&path)?, b"changed");
+    Ok(())
+}
+
+fn wait_scan(app: &mut super::App) {
+    let ctx = eframe::egui::Context::default();
+    let start = std::time::Instant::now();
+    while app.scanning() {
+        assert!(start.elapsed().as_secs() < 10, "Scan timed out");
+        app.finish_scan(&ctx);
+        std::thread::sleep(std::time::Duration::from_millis(5))
+    }
+}
+
+#[test]
+fn browser_workflow() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let folder = root.join("Session");
+    std::fs::create_dir(&folder)?;
+    let first = folder.join("01.flac");
+    assert!(Command::new("ffmpeg")
+        .args([
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=1.3",
+            "-metadata",
+            "artist=Orion"
+        ])
+        .arg(&first)
+        .status()?
+        .success());
+    for name in ["02.flac", "03.flac", "04.flac"] {
+        std::fs::copy(&first, folder.join(name))?;
+    }
+    std::fs::write(folder.join("bad.flac"), b"invalid")?;
+    let mut app = super::App {
+        recursive: true,
+        ..Default::default()
+    };
+    app.navigate(root);
+    app.cancel_scan();
+    assert!(!app.scanning());
+    assert!(app.songs.is_empty());
+    app.navigate(root);
+    app.navigate(&folder);
+    wait_scan(&mut app);
+    assert_eq!(app.root, folder);
+    assert_eq!(app.songs.len(), 4);
+    assert_eq!(app.browser.skipped, 1);
+    assert_eq!(app.songs.iter().map(|s| s.secs).sum::<u64>(), 4);
+    assert_eq!(
+        app.songs.iter().map(|s| s.bytes).sum::<u64>(),
+        4 * first.metadata()?.len()
+    );
+    let rows = app.rows();
+    app.focus_row(0, &rows, false, false);
+    app.focus_row(2, &rows, false, true);
+    app.focus_row(3, &rows, false, false);
+    assert_eq!(app.songs.iter().filter(|s| s.selected).count(), 3);
+    app.select_rows(3);
+    assert_eq!(app.rows(), [3]);
+    app.filter = "orion".into();
+    assert_eq!(app.rows(), [3]);
+    app.filter = "01.flac".into();
+    assert!(app.rows().is_empty());
+    app.select_rows(4);
+    assert_eq!(app.rows().len(), 4);
+    app.focus_row(2, &rows, true, false);
+    assert!(!app.songs[2].selected);
+    app.songs[0].tags[5] = "10/13".into();
+    app.songs[1].tags[5] = "2/12".into();
+    app.sort_column(6, false);
+    assert_eq!(app.songs[2].tags[5], "2/12");
+    app.edit_one(0, &eframe::egui::Context::default());
+    app.select_rows(0);
+    assert!(app
+        .plan()
+        .err()
+        .unwrap()
+        .to_string()
+        .contains("Single-track"));
     Ok(())
 }

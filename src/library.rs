@@ -51,6 +51,7 @@ pub struct Song {
     pub tags: Fields,
     pub selected: bool,
     pub art: bool,
+    pub bytes: u64,
     pub bitrate: u32,
     pub secs: u64,
     version: [u64; 4],
@@ -112,6 +113,7 @@ pub fn read(p: &Path) -> Result<Song> {
         tags,
         selected: false,
         art: tag.and_then(front).is_some() || tag.and_then(ape_art).is_some(),
+        bytes: version[1],
         bitrate: f.properties().audio_bitrate().unwrap_or_default(),
         secs: f.properties().duration().as_secs(),
         version,
@@ -122,13 +124,23 @@ pub fn scan(
     recursive: bool,
     songs: &mut Vec<Song>,
     skipped: &mut usize,
+    progress: &impl Fn(usize, usize) -> bool,
 ) -> Result<()> {
     for entry in root.read_dir()? {
-        let e = entry?;
+        if !progress(songs.len(), *skipped) {
+            anyhow::bail!("Scan cancelled")
+        }
+        let Ok(e) = entry else {
+            *skipped += 1;
+            continue;
+        };
         let path = e.path();
-        let kind = e.file_type()?;
+        let Ok(kind) = e.file_type() else {
+            *skipped += 1;
+            continue;
+        };
         if kind.is_dir() && recursive && !e.file_name().to_string_lossy().starts_with('.') {
-            if scan(&path, true, songs, skipped).is_err() {
+            if scan(&path, true, songs, skipped, progress).is_err() {
                 *skipped += 1
             }
         } else if kind.is_file()
