@@ -1,5 +1,4 @@
-# GrooveTag 0.2
-
+# GrooveTag
 A Linux music tag editor written in Rust with egui and Lofty. GPL-3.0-or-later. Independent project inspired by Tag&Rename.
 
 ![GrooveTag rename view](UI.png)
