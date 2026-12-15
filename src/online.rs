@@ -1,0 +1,209 @@
+use anyhow::{ensure, Context, Result};
+use serde_json::Value;
+use std::{process::Command, thread, time::Duration};
+
+#[derive(Clone, Debug, Default)]
+pub struct Album {
+    pub name: String,
+    pub artist: String,
+    pub year: String,
+    pub id: String,
+    pub group: String,
+    pub cover: String,
+    pub genre: String,
+    pub info: String,
+}
+#[derive(Clone, Debug)]
+pub struct Track {
+    pub title: String,
+    pub artist: String,
+    pub disc: String,
+    pub number: String,
+}
+pub enum Reply {
+    Albums(Vec<Album>),
+    Tracks(Vec<Track>),
+    Art(Vec<u8>),
+}
+
+fn fetch(url: &str, query: Option<&str>) -> Result<Vec<u8>> {
+    if url.contains("musicbrainz.org") {
+        thread::sleep(Duration::from_millis(1100));
+    }
+    let mut cmd = Command::new("curl");
+    cmd.args([
+        "-q",
+        "-fsSL",
+        "--proto",
+        "=https",
+        "--max-time",
+        "25",
+        "--max-filesize",
+        "12000000",
+        "-A",
+        "GrooveTag/0.2 (Linux music library editor)",
+    ]);
+    if url.contains("musicbrainz.org") {
+        cmd.args(["--retry", "2", "--retry-delay", "2"]);
+    }
+    if let Some(q) = query {
+        cmd.args(["-G", "--data-urlencode", q]);
+    }
+    let out = cmd
+        .arg(url)
+        .output()
+        .context("Install curl for online searches")?;
+    ensure!(
+        out.status.success(),
+        "{} • {}",
+        url.split('/').nth(2).unwrap_or("Service"),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Ok(out.stdout)
+}
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_owned()
+}
+fn items(v: &Value) -> Result<&Vec<Value>> {
+    v.as_array().context("Missing results")
+}
+fn credit(v: &Value) -> String {
+    v["artist-credit"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| text(&a["name"]) + &text(&a["joinphrase"]))
+        .collect()
+}
+fn year(v: &Value) -> String {
+    text(v).chars().take(4).collect()
+}
+pub fn search(q: &str, apple: bool) -> Result<Reply> {
+    let data = if apple {
+        fetch(
+            "https://itunes.apple.com/search?entity=album&limit=12",
+            Some(&format!("term={q}")),
+        )?
+    } else {
+        fetch(
+            "https://musicbrainz.org/ws/2/release/?fmt=json&limit=12",
+            Some(&format!("query={q}")),
+        )?
+    };
+    let json: Value = serde_json::from_slice(&data)?;
+    let mut albums = vec![];
+    for a in items(&json[if apple { "results" } else { "releases" }])? {
+        let album = if apple {
+            Album {
+                group: String::new(),
+                name: text(&a["collectionName"]),
+                artist: text(&a["artistName"]),
+                year: year(&a["releaseDate"]),
+                id: a["collectionId"]
+                    .as_u64()
+                    .context("Bad album ID")?
+                    .to_string(),
+                cover: text(&a["artworkUrl100"]).replace("100x100bb", "600x600bb"),
+                genre: text(&a["primaryGenreName"]),
+                info: format!("{} tracks", a["trackCount"]),
+            }
+        } else {
+            let id = text(&a["id"]);
+            ensure!(
+                id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'),
+                "Bad release ID"
+            );
+            Album {
+                group: text(&a["release-group"]["id"]),
+                name: text(&a["title"]),
+                artist: credit(a),
+                year: year(&a["date"]),
+                cover: format!("https://coverartarchive.org/release/{id}/front-500"),
+                id,
+                info: format!(
+                    "{} • {} tracks • {}",
+                    text(&a["country"]),
+                    a["track-count"],
+                    text(&a["disambiguation"])
+                ),
+                ..Default::default()
+            }
+        };
+        albums.push(album);
+    }
+    ensure!(!albums.is_empty(), "No releases found");
+    Ok(Reply::Albums(albums))
+}
+pub fn tracks(a: &Album) -> Result<Reply> {
+    let mut tracks = vec![];
+    if a.id.contains('-') {
+        let v: Value = serde_json::from_slice(&fetch(
+            &format!(
+                "https://musicbrainz.org/ws/2/release/{}?inc=recordings+artist-credits&fmt=json",
+                a.id
+            ),
+            None,
+        )?)?;
+        for d in items(&v["media"])? {
+            for t in items(&d["tracks"])? {
+                let mut artist = credit(t);
+                if artist.is_empty() {
+                    artist = credit(&t["recording"]);
+                }
+                tracks.push(Track {
+                    title: text(&t["title"]),
+                    artist,
+                    disc: d["position"].to_string(),
+                    number: t["position"].to_string(),
+                });
+            }
+        }
+    } else {
+        let v: Value = serde_json::from_slice(&fetch(
+            &format!(
+                "https://itunes.apple.com/lookup?id={}&entity=song&limit=200",
+                a.id
+            ),
+            None,
+        )?)?;
+        for t in items(&v["results"])? {
+            if t["wrapperType"] == "track" && t["collectionId"].to_string() == a.id {
+                tracks.push(Track {
+                    title: text(&t["trackName"]),
+                    artist: text(&t["artistName"]),
+                    disc: t["discNumber"].to_string(),
+                    number: t["trackNumber"].to_string(),
+                });
+            }
+        }
+    }
+    ensure!(!tracks.is_empty(), "No tracks available");
+    Ok(Reply::Tracks(tracks))
+}
+pub fn art(a: &Album) -> Result<Reply> {
+    let host = a
+        .cover
+        .strip_prefix("https://")
+        .unwrap_or("")
+        .split('/')
+        .next()
+        .unwrap_or("");
+    ensure!(
+        host.ends_with(".mzstatic.com") || host == "coverartarchive.org",
+        "No supported artwork URL"
+    );
+    let bytes = fetch(&a.cover, None).or_else(|e| {
+        if a.group.len() == 36 && a.group.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            fetch(
+                &format!(
+                    "https://coverartarchive.org/release-group/{}/front-500",
+                    a.group
+                ),
+                None,
+            )
+        } else {
+            Err(e)
+        }
+    })?;
+    Ok(Reply::Art(bytes))
+}

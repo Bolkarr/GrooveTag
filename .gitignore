@@ -1,0 +1,10 @@
+/target/
+/groovetag
+.groovetag-backups/
+.env
+.env.*
+*.log
+*.tar.gz
+*.zip
+.idea/
+.vscode/

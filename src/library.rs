@@ -1,0 +1,427 @@
+use anyhow::{bail, ensure, Context, Result};
+use lofty::tag::TagType;
+use lofty::{
+    config::WriteOptions,
+    picture::{Picture, PictureType},
+    prelude::*,
+    tag::Tag,
+};
+use regex::Regex;
+use std::{
+    collections::HashSet,
+    fs,
+    io::Cursor,
+    os::unix::fs::MetadataExt,
+    path::{Component, Path, PathBuf},
+};
+use ItemKey::*;
+
+pub const LABEL: [&str; 12] = [
+    "Artist",
+    "Title",
+    "Album",
+    "Year",
+    "Genre",
+    "Track",
+    "Disc",
+    "Album artist",
+    "Composer",
+    "Comment",
+    "Lyrics",
+    "BPM",
+];
+const KEYS: [ItemKey; 12] = [
+    TrackArtist,
+    TrackTitle,
+    AlbumTitle,
+    RecordingDate,
+    Genre,
+    TrackNumber,
+    DiscNumber,
+    AlbumArtist,
+    Composer,
+    Comment,
+    Lyrics,
+    Bpm,
+];
+pub type Fields = [String; 12];
+#[derive(Clone, Debug)]
+pub struct Song {
+    pub path: PathBuf,
+    pub tags: Fields,
+    pub selected: bool,
+    pub art: bool,
+    pub bitrate: u32,
+    pub secs: u64,
+    version: [u64; 4],
+}
+pub struct Job {
+    pub song: Song,
+    pub dest: PathBuf,
+    pub tags: Fields,
+}
+pub struct Undo {
+    original: PathBuf,
+    backup: PathBuf,
+    dest: PathBuf,
+    version: [u64; 4],
+}
+
+fn stamp(p: &Path) -> Result<[u64; 4]> {
+    let m = p.symlink_metadata()?;
+    ensure!(m.is_file() && m.nlink() == 1, "Linked files are skipped");
+    Ok([m.ino(), m.len(), m.ctime() as _, m.ctime_nsec() as _])
+}
+use lofty::ape::ApeTag;
+const FRONT: &str = "Cover Art (Front)";
+fn ape_art(tag: &Tag) -> Option<Vec<u8>> {
+    if tag.tag_type() != TagType::Ape {
+        return None;
+    }
+    let native = ApeTag::from(tag.clone());
+    let bytes = native.get(FRONT)?.value().binary()?;
+    Some(Picture::from_ape_bytes(FRONT, bytes).ok()?.data().to_vec())
+}
+fn front(tag: &Tag) -> Option<&Picture> {
+    tag.get_picture_type(PictureType::CoverFront)
+        .or_else(|| tag.pictures().first())
+}
+pub fn artwork(p: &Path) -> Result<Vec<u8>> {
+    let f = lofty::read_from_path(p)?;
+    if let Some(bytes) = f.primary_tag().and_then(ape_art) {
+        return Ok(bytes);
+    }
+    Ok(f.primary_tag()
+        .or_else(|| f.first_tag())
+        .and_then(front)
+        .context("No embedded cover")?
+        .data()
+        .to_vec())
+}
+pub fn read(p: &Path) -> Result<Song> {
+    let version = stamp(p)?;
+    let f = lofty::read_from_path(p)?;
+    let tag = f.primary_tag().or_else(|| f.first_tag());
+    let tags = std::array::from_fn(|i| {
+        tag.and_then(|t| t.get_string(KEYS[i]))
+            .unwrap_or("")
+            .to_string()
+    });
+    Ok(Song {
+        path: p.into(),
+        tags,
+        selected: false,
+        art: tag.and_then(front).is_some() || tag.and_then(ape_art).is_some(),
+        bitrate: f.properties().audio_bitrate().unwrap_or_default(),
+        secs: f.properties().duration().as_secs(),
+        version,
+    })
+}
+pub fn scan(
+    root: &Path,
+    recursive: bool,
+    songs: &mut Vec<Song>,
+    skipped: &mut usize,
+) -> Result<()> {
+    for entry in root.read_dir()? {
+        let e = entry?;
+        let path = e.path();
+        let kind = e.file_type()?;
+        if kind.is_dir() && recursive && !e.file_name().to_string_lossy().starts_with('.') {
+            if scan(&path, true, songs, skipped).is_err() {
+                *skipped += 1
+            }
+        } else if kind.is_file()
+            && matches!(
+                path.extension()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .as_str(),
+                "mp3"
+                    | "flac"
+                    | "ogg"
+                    | "oga"
+                    | "opus"
+                    | "spx"
+                    | "m4a"
+                    | "mp4"
+                    | "m4b"
+                    | "wav"
+                    | "aif"
+                    | "aiff"
+                    | "aac"
+                    | "wv"
+                    | "ape"
+                    | "mpc"
+                    | "mp+"
+            )
+        {
+            match read(&path) {
+                Ok(s) => songs.push(s),
+                Err(_) => *skipped += 1,
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn mask(
+    song: &Song,
+    pattern: &str,
+    fields: &mut Fields,
+    import: bool,
+    index: usize,
+) -> Result<PathBuf> {
+    let pattern = pattern.replace('\\', "/");
+    let re = Regex::new(r"%(?:aa|[0-9#bt])|\{[^}]+\}")?;
+    let mut keys = vec![];
+    let mut output = String::new();
+    let mut last = 0;
+    for token in re.find_iter(&pattern) {
+        let literal = &pattern[last..token.start()];
+        if import {
+            output += &regex::escape(literal)
+        } else {
+            output += literal
+        }
+        last = token.end();
+        let key = match token.as_str() {
+            "%1" => 0,
+            "%2" => 1,
+            "%3" => 2,
+            "%4" => 3,
+            "%5" => 4,
+            "%6" => 5,
+            "%#" => 6,
+            "%aa" => 7,
+            "%9" => 9,
+            "%b" => 11,
+            "%0" => 14,
+            "%t" => 15,
+            "%7" => 12,
+            "%8" => 13,
+            s => LABEL
+                .iter()
+                .position(|name| name.to_lowercase().replace(' ', "") == s.trim_matches(['{', '}']))
+                .context("Unknown field")?,
+        };
+        if import {
+            ensure!(key >= 12 || !keys.contains(&key), "Repeated import field");
+            output += if key == 5 || key == 6 {
+                r"([0-9]+)"
+            } else {
+                r"([^/]+?)"
+            };
+        } else {
+            let value = match key {
+                14 => song.bitrate.to_string(),
+                15 => format!("{}-{:02}", song.secs / 60, song.secs % 60),
+                12 => song
+                    .path
+                    .file_stem()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+                13 => format!("{index:02}"),
+                5 | 6 => format!("{:0>2}", fields[key].split('/').next().unwrap_or("")),
+                _ => fields[key].clone(),
+            };
+            ensure!(
+                key >= 12 || !fields[key].is_empty(),
+                "Missing {}",
+                LABEL[key]
+            );
+            output += &value.replace(['/', '\\', '\n', '\r'], "_");
+        }
+        keys.push(key);
+    }
+    ensure!(!keys.is_empty(), "Add a mask field");
+    if import {
+        output += &regex::escape(&pattern[last..]);
+        let mut source = song.path.clone();
+        source.set_extension("");
+        let path = source.to_string_lossy();
+        let regex = Regex::new(&format!("(?:^|/){output}$"))?;
+        let groups = regex.captures(&path).context("Path does not match mask")?;
+        for (n, key) in keys.into_iter().enumerate() {
+            if key < 12 {
+                fields[key] = groups[n + 1].to_owned()
+            }
+        }
+        Ok(song.path.clone())
+    } else {
+        output += &pattern[last..];
+        ensure!(
+            !output
+                .split('/')
+                .any(|s| s.trim().is_empty() || s.starts_with('.') || s.contains('\0')),
+            "Invalid name or folder"
+        );
+        Ok(PathBuf::from(format!(
+            "{}.{}",
+            output,
+            song.path.extension().unwrap().to_string_lossy()
+        )))
+    }
+}
+
+pub fn validate(root: &Path, jobs: &[Job]) -> Result<()> {
+    let mut seen = HashSet::new();
+    ensure!(!jobs.is_empty(), "Select files and make a change first");
+    for job in jobs {
+        let d = &job.dest;
+        ensure!(
+            stamp(&job.song.path)? == job.song.version,
+            "Source changed. Refresh the folder"
+        );
+        ensure!(
+            seen.insert(d) && (d == &job.song.path || d.symlink_metadata().is_err()),
+            "Name conflict: {}",
+            d.display()
+        );
+        let mut dir = root.to_owned();
+        for c in d.parent().unwrap().strip_prefix(root)?.components() {
+            ensure!(matches!(c, Component::Normal(_)), "Unsafe folder");
+            dir.push(c);
+            if let Ok(m) = dir.symlink_metadata() {
+                ensure!(m.is_dir(), "Invalid folder: {}", dir.display())
+            }
+        }
+    }
+    Ok(())
+}
+pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
+    validate(root, std::slice::from_ref(j))?;
+    let src = &j.song.path;
+    let dir = root.join(".groovetag-backups");
+    if !dir.exists() {
+        fs::create_dir(&dir)?
+    }
+    ensure!(dir.symlink_metadata()?.is_dir(), "Invalid backup folder");
+    let backup = tempfile::tempdir_in(&dir)?
+        .keep()
+        .join(src.strip_prefix(root)?);
+    fs::create_dir_all(backup.parent().unwrap())?;
+    fs::copy(src, &backup)?;
+    let parent = j.dest.parent().unwrap();
+    fs::create_dir_all(parent)?;
+    let tmp = tempfile::tempdir_in(parent)?;
+    let stage = tmp.path().join(j.dest.file_name().unwrap());
+    fs::copy(&backup, &stage)?;
+    if j.tags != j.song.tags || cover.is_some() {
+        let f = lofty::read_from_path(&stage)?;
+        let kind = f.primary_tag_type();
+        let mut tag = f
+            .primary_tag()
+            .cloned()
+            .or_else(|| f.first_tag().cloned())
+            .unwrap_or_else(|| Tag::new(kind));
+        if tag.tag_type() != kind {
+            tag.re_map(kind);
+        }
+        for (i, key) in KEYS.iter().enumerate() {
+            if j.tags[i] == j.song.tags[i] {
+                continue;
+            }
+            tag.remove_key(*key);
+            if !j.tags[i].is_empty() {
+                ensure!(
+                    tag.insert_text(*key, j.tags[i].clone()),
+                    "Unsupported field: {}",
+                    LABEL[i]
+                )
+            }
+        }
+        if let Some(bytes) = cover {
+            let mp4 = kind == TagType::Mp4Ilst;
+            if mp4 {
+                if bytes.is_empty() && !tag.pictures().is_empty() {
+                    tag.remove_picture(0);
+                }
+            } else {
+                tag.remove_picture_type(PictureType::CoverFront);
+            }
+            if !bytes.is_empty() {
+                let mut picture = Picture::from_reader(&mut Cursor::new(bytes))?;
+                picture.set_pic_type(PictureType::CoverFront);
+                if mp4 {
+                    tag.set_picture(0, picture)
+                } else {
+                    tag.push_picture(picture)
+                }
+            }
+        }
+        if kind == TagType::Ape {
+            let mut native = ApeTag::from(tag);
+            if cover == Some(&[]) {
+                native.remove(FRONT)
+            }
+            native.save_to_path(&stage, WriteOptions::default())?;
+        } else {
+            tag.save_to_path(&stage, WriteOptions::default())?;
+        }
+        let saved = read(&stage)?;
+        for i in 0..LABEL.len() {
+            if saved.tags[i] != j.tags[i] {
+                if [5, 6].contains(&i)
+                    && j.tags[i].parse::<u32>().is_ok()
+                    && saved.tags[i].parse::<u32>() == j.tags[i].parse::<u32>()
+                {
+                    continue;
+                }
+                bail!("Could not verify {} in {}", LABEL[i], src.display())
+            }
+        }
+        if let Some(bytes) = cover {
+            let check = lofty::read_from_path(&stage)?;
+            let front = check.primary_tag().and_then(|t| {
+                if kind == TagType::Mp4Ilst {
+                    t.pictures().first().filter(|_| !bytes.is_empty())
+                } else {
+                    t.get_picture_type(PictureType::CoverFront)
+                }
+            });
+            let ape = check.primary_tag().and_then(ape_art);
+            ensure!(
+                ape.as_deref()
+                    .or_else(|| front.map(|p| p.data()))
+                    .unwrap_or_default()
+                    == bytes,
+                "Could not verify cover"
+            );
+        }
+    }
+    validate(root, std::slice::from_ref(j))?;
+    if src == &j.dest {
+        fs::rename(stage, src)?
+    } else {
+        fs::hard_link(&stage, &j.dest)?;
+        fs::remove_file(stage)?;
+        fs::remove_file(src)?;
+    }
+    Ok(Undo {
+        original: src.clone(),
+        dest: j.dest.clone(),
+        backup,
+        version: stamp(&j.dest)?,
+    })
+}
+impl Undo {
+    pub fn restore(&self) -> Result<()> {
+        ensure!(
+            stamp(&self.dest)? == self.version,
+            "Output changed since saving"
+        );
+        let tmp = tempfile::tempdir_in(self.original.parent().unwrap())?;
+        let path = tmp.path().join("restore");
+        fs::copy(&self.backup, &path)?;
+        if self.dest == self.original {
+            fs::rename(path, &self.original)?
+        } else {
+            fs::hard_link(path, &self.original)?;
+            fs::remove_file(&self.dest)?
+        }
+        Ok(())
+    }
+}
