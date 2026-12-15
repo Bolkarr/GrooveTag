@@ -16,7 +16,7 @@ use std::{
 };
 use ItemKey::*;
 
-pub const LABEL: [&str; 12] = [
+pub const LABEL: [&str; 13] = [
     "Artist",
     "Title",
     "Album",
@@ -29,8 +29,9 @@ pub const LABEL: [&str; 12] = [
     "Comment",
     "Lyrics",
     "BPM",
+    "Conductor",
 ];
-const KEYS: [ItemKey; 12] = [
+const KEYS: [ItemKey; 13] = [
     TrackArtist,
     TrackTitle,
     AlbumTitle,
@@ -43,8 +44,9 @@ const KEYS: [ItemKey; 12] = [
     Comment,
     Lyrics,
     Bpm,
+    Conductor,
 ];
-pub type Fields = [String; 12];
+pub type Fields = [String; 13];
 #[derive(Clone, Debug)]
 pub struct Song {
     pub path: PathBuf,
@@ -186,7 +188,7 @@ pub fn mask(
     index: usize,
 ) -> Result<PathBuf> {
     let pattern = pattern.replace('\\', "/");
-    let re = Regex::new(r"%(?:aa|[0-9#bt])|\{[^}]+\}")?;
+    let re = Regex::new(r"%(?:aa|co|cp|[0-9#btd])|\{[^}]+\}")?;
     let mut keys = vec![];
     let mut output = String::new();
     let mut last = 0;
@@ -211,7 +213,11 @@ pub fn mask(
             "%b" => 11,
             "%0" => 14,
             "%t" => 15,
-            "%7" => 12,
+            "%co" => 12,
+            "%cp" => 8,
+            "%d" if import => 17,
+            "%d" => bail!("%d is for importing filenames"),
+            "%7" => 16,
             "%8" => 13,
             s => LABEL
                 .iter()
@@ -219,7 +225,10 @@ pub fn mask(
                 .context("Unknown field")?,
         };
         if import {
-            ensure!(key >= 12 || !keys.contains(&key), "Repeated import field");
+            ensure!(
+                key >= LABEL.len() || !keys.contains(&key),
+                "Repeated import field"
+            );
             output += if key == 5 || key == 6 {
                 r"([0-9]+)"
             } else {
@@ -229,7 +238,7 @@ pub fn mask(
             let value = match key {
                 14 => song.bitrate.to_string(),
                 15 => format!("{}-{:02}", song.secs / 60, song.secs % 60),
-                12 => song
+                16 => song
                     .path
                     .file_stem()
                     .unwrap()
@@ -240,7 +249,7 @@ pub fn mask(
                 _ => fields[key].clone(),
             };
             ensure!(
-                key >= 12 || !fields[key].is_empty(),
+                key >= LABEL.len() || !fields[key].is_empty(),
                 "Missing {}",
                 LABEL[key]
             );
@@ -257,7 +266,7 @@ pub fn mask(
         let regex = Regex::new(&format!("(?:^|/){output}$"))?;
         let groups = regex.captures(&path).context("Path does not match mask")?;
         for (n, key) in keys.into_iter().enumerate() {
-            if key < 12 {
+            if key < LABEL.len() {
                 fields[key] = groups[n + 1].to_owned()
             }
         }

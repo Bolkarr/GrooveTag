@@ -1,4 +1,5 @@
 mod browser;
+mod classic;
 use browser::*;
 mod library;
 mod online;
@@ -35,6 +36,12 @@ struct App {
     swap: bool,
     underscores: bool,
     case: usize,
+    import_case: usize,
+    import_spaces: bool,
+    enabled: [bool; 13],
+    mask_dialog: bool,
+    mask_draft: String,
+    extra: bool,
     query: String,
     apple: bool,
     albums: Vec<Album>,
@@ -61,9 +68,16 @@ fn texture(ctx: &eg::Context, bytes: &[u8]) -> Result<TextureHandle> {
     limit.max_image_height = Some(8192);
     limit.max_alloc = Some(128 * 1024 * 1024);
     r.limits(limit);
-    let img = r.decode()?.thumbnail(300, 300).to_rgba8();
+    let decoded = r.decode()?;
+    let label = format!(
+        "{} x {}   {:.1} KB",
+        decoded.width(),
+        decoded.height(),
+        bytes.len() as f64 / 1024.
+    );
+    let img = decoded.thumbnail(300, 300).to_rgba8();
     Ok(ctx.load_texture(
-        "cover",
+        label,
         ColorImage::from_rgba_unmultiplied([img.width() as _, img.height() as _], &img),
         Default::default(),
     ))
@@ -72,6 +86,7 @@ impl App {
     fn reset(&mut self) {
         self.browser.single = None;
         self.edits = Default::default();
+        self.enabled = [false; 13];
         self.trim = false;
         self.swap = false;
         self.number = false;
@@ -149,15 +164,7 @@ impl App {
                     } else {
                         s.path.parent().unwrap()
                     };
-                    let mut stem = rel.file_stem().unwrap().to_string_lossy().into_owned();
-                    if self.underscores {
-                        stem = stem.replace(' ', "_")
-                    }
-                    stem = match self.case {
-                        1 => stem.to_lowercase(),
-                        2 => stem.to_uppercase(),
-                        _ => stem,
-                    };
+                    let stem = self.format_name(&rel);
                     dest = base.join(&rel).with_file_name(format!(
                         "{stem}.{}",
                         s.path.extension().unwrap().to_string_lossy()
@@ -168,9 +175,9 @@ impl App {
                         tags.swap(0, 1)
                     }
                     for (i, v) in self.edits.iter().enumerate() {
-                        if v == "<clear>" {
+                        if self.enabled[i] && v.is_empty() {
                             tags[i].clear()
-                        } else if !v.is_empty() {
+                        } else if self.enabled[i] {
                             tags[i] = v.clone()
                         }
                         if self.trim {
@@ -182,7 +189,8 @@ impl App {
                     }
                 }
                 2 => {
-                    mask(s, &self.pattern, &mut tags, true, n + 1)
+                    tags = self
+                        .parse_name(s)
                         .with_context(|| s.path.display().to_string())?;
                 }
                 _ => {
@@ -304,108 +312,6 @@ impl App {
  }else{ui.label("Search by artist and album, then select a release.\nDownload tags, artwork or both. Track order follows the file list.");}
  });
     }
-    fn editor(&mut self, ui: &mut Ui) {
-        match self.tab {
-            0 | 2 => {
-                ui.horizontal(|ui| {
-                    ui.label(if self.tab == 0 {
-                        "File name mask"
-                    } else {
-                        "Path mask"
-                    });
-                    ui.add(TextEdit::singleline(&mut self.pattern).desired_width(355.));
-                    ComboBox::from_id_salt("patterns")
-                        .selected_text("Presets")
-                        .show_ui(ui, |ui| {
-                            for p in [
-                                "%1 - %2",
-                                "%6 - %2",
-                                "%1/%3/%6 - %2",
-                                "%aa/%4 - %3/%#-%6 %2",
-                                "%1/%3/%7",
-                            ] {
-                                ui.selectable_value(&mut self.pattern, p.into(), p);
-                            }
-                        });
-                });
-                ui.add_space(6.);
-                ui.colored_label(accent(ui)," %1  Artist       %2  Title       %3  Album       %4  Year       %5  Genre       %6  Track       %#  Disc       %aa  Album artist");
-                ui.label(" %7  Filename       %8  Sequence       %9  Comment       %0  Bitrate       %b  BPM       %t  Duration");
-                ui.add_space(5.);
-                if self.tab == 0 {
-                    ui.horizontal(|ui| {
-                        ui.checkbox(&mut self.underscores, "Spaces to underscores");
-                        for (i, v) in ["Keep case", "lowercase", "UPPERCASE"].iter().enumerate() {
-                            ui.selectable_value(&mut self.case, i, *v);
-                        }
-                    });
-                    ui.label("Use / to organize into folders under the open directory. Extensions are kept.");
-                    if let Some(s) = self.songs.iter().find(|s| s.selected) {
-                        if let Ok(p) = mask(s, &self.pattern, &mut s.tags.clone(), false, 1) {
-                            let mut stem = p.file_stem().unwrap().to_string_lossy().into_owned();
-                            if self.underscores {
-                                stem = stem.replace(' ', "_")
-                            }
-                            stem = match self.case {
-                                1 => stem.to_lowercase(),
-                                2 => stem.to_uppercase(),
-                                _ => stem,
-                            };
-                            let result = p.with_file_name(format!(
-                                "{stem}.{}",
-                                s.path.extension().unwrap().to_string_lossy()
-                            ));
-                            ui.colored_label(
-                                accent(ui),
-                                format!("First result    {}", result.display()),
-                            );
-                        }
-                    }
-                } else {
-                    ui.label("Match the end of each path without its extension. Use / for folders. Example   %1/%3/%6 - %2");
-                }
-            }
-            1 => {
-                Grid::new("edits").spacing([9., 5.]).show(ui, |ui| {
-                    for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 10] {
-                        ui.label(LABEL[i]);
-                        let field = if i == 10 {
-                            TextEdit::multiline(&mut self.edits[i]).desired_rows(1)
-                        } else {
-                            TextEdit::singleline(&mut self.edits[i])
-                        };
-                        ui.add_sized(
-                            [
-                                ((ui.ctx().screen_rect().width() - 515.) / 3.).clamp(120., 320.),
-                                22.,
-                            ],
-                            field,
-                        );
-                        if [2, 5, 8, 10].contains(&i) {
-                            ui.end_row()
-                        }
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.number, "Auto track #");
-                    ui.add(DragValue::new(&mut self.start).range(1..=9999));
-                    ui.checkbox(&mut self.trim, "Trim");
-                    ui.checkbox(&mut self.swap, "Swap artist / title");
-                    if ui.button("Clear inputs").clicked() {
-                        self.browser.single = None;
-                        self.edits = Default::default();
-                        self.number = false;
-                        self.swap = false;
-                        self.trim = false
-                    }
-                });
-                ui.small("Blank keeps the current value. Type <clear> to remove it. Double-click a filename to edit that track.");
-            }
-            _ => self.online(ui),
-        }
-    }
-}
-impl App {
     fn panels(&mut self, ui: &mut Ui, ctx: &eg::Context) {
         if !self.browser.prefs.collapsed {
             ui.add_enabled_ui(!self.scanning(), |ui| {
@@ -414,28 +320,33 @@ impl App {
                         - if self.browser.prefs.hide_folder {
                             0.
                         } else {
-                            149.
+                            158.
                         }
                         - if self.browser.prefs.hide_file {
                             0.
                         } else {
-                            198.
+                            181.
                         };
-                    ui.allocate_ui_with_layout(vec2(w, 187.), Layout::top_down(Align::Min), |ui| {
-                        ui.set_min_width(w);
-                        ScrollArea::horizontal()
-                            .id_salt("editpanel")
-                            .max_height(196.)
-                            .show(ui, |ui| {
-                                ui.set_width(w.max(790.));
-                                self.editor(ui);
-                            });
-                    });
+                    ui.allocate_ui_with_layout(
+                        vec2(w.min(860.), 164.),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                            let w = w.min(860.);
+                            ui.set_min_width(w);
+                            ScrollArea::horizontal()
+                                .id_salt("editpanel")
+                                .max_height(190.)
+                                .show(ui, |ui| {
+                                    ui.set_width(w.max(752.));
+                                    self.editor(ui);
+                                });
+                        },
+                    );
                     if !self.browser.prefs.hide_folder {
                         let panel = ui.vertical(|ui| {
                             ui.set_width(140.);
                             ui.horizontal(|ui| {
-                                ui.colored_label(accent(ui), "Folder art");
+                                ui.colored_label(accent(ui), "Folder cover art");
                                 if ui.small_button("×").clicked() {
                                     self.browser.prefs.hide_folder = true
                                 }
@@ -445,6 +356,7 @@ impl App {
                                     t.id(),
                                     t.size_vec2() * (100. / t.size_vec2().max_elem()),
                                 ));
+                                ui.small(t.name());
                                 ui.horizontal(|ui| {
                                     if ui
                                         .button("Embed")
@@ -483,19 +395,22 @@ impl App {
                                     }
                                 });
                             } else {
-                                ui.add_sized([136., 108.], Label::new("Drop folder cover"));
+                                ui.add_sized(
+                                    [136., 108.],
+                                    Label::new("Drag and drop cover art here"),
+                                );
                             }
                         });
                         self.browser.folder_drop = Some(panel.response.rect);
                     }
                     if !self.browser.prefs.hide_file {
                         ui.vertical(|ui| {
-                            ui.set_width(180.);
+                            ui.set_width(165.);
                             ui.horizontal(|ui| {
                                 ui.colored_label(
                                     accent(ui),
                                     match &self.cover {
-                                        None => "File art",
+                                        None => "File cover art",
                                         Some(v) if v.is_empty() => "Remove cover",
                                         _ => "Cover queued",
                                     },
@@ -507,8 +422,9 @@ impl App {
                             if let Some(tex) = &self.texture {
                                 ui.image((
                                     tex.id(),
-                                    tex.size_vec2() * (91. / tex.size_vec2().max_elem()),
+                                    tex.size_vec2() * (88. / tex.size_vec2().max_elem()),
                                 ));
+                                ui.small(tex.name());
                             } else {
                                 ui.add_sized([160., 50.], Label::new("Drop a JPG or PNG"));
                             }
@@ -557,76 +473,39 @@ impl App {
         self.menu(ui);
         ui.separator();
         ui.horizontal(|ui| {
-            ui.heading(RichText::new("♫  GrooveTag").color(accent(ui)).strong());
-            ui.separator();
             for (n, name) in [
-                "Rename files   F4",
-                "Multi-file tag editor",
-                "Tags from filename",
-                "Online   F9",
+                "Rename Files  (F4)",
+                "Multi File Tag Editor  (Ctrl+F4)",
+                "Get Tags from File Name  (Shift+F4)",
+                "Online  (F9)",
             ]
             .iter()
             .enumerate()
             {
-                if ui.selectable_label(self.tab == n, *name).clicked() {
+                if ui.add(Button::new(*name).selected(self.tab == n)).clicked() {
                     self.tab = n;
                     self.browser.prefs.collapsed = false;
                 }
             }
-            if ui
-                .add_enabled(
-                    !self.scanning() && !self.undo.is_empty(),
-                    Button::new("Undo"),
-                )
-                .clicked()
-            {
-                self.undo_dialog = true
-            }
         });
-        ui.separator();
         self.panels(ui, ctx);
         ui.separator();
+        self.toolbar(ui);
         ui.horizontal(|ui| {
             ui.label("Address");
             let input = ui.add(
                 TextEdit::singleline(&mut self.address)
-                    .desired_width((ui.available_width() - 525.).max(145.))
+                    .desired_width(520.)
                     .hint_text("Music folder path"),
             );
             if ui.button("Open").clicked()
                 || input.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
+                || ui.checkbox(&mut self.recursive, "Subfolders").changed()
             {
                 self.navigate(Path::new(&self.address.clone()))
             }
-            if ui.checkbox(&mut self.recursive, "Subfolders").changed()
-                || ui.button("Refresh").clicked()
-            {
-                self.navigate(Path::new(&self.address.clone()))
-            }
-            ui.add_enabled_ui(!self.scanning(), |ui| {
-                ui.horizontal(|ui| {
-                    if ui.button("Reset edits").clicked() {
-                        self.reset()
-                    }
-                    if ui
-                        .add(
-                            Button::new(
-                                RichText::new("Preview changes")
-                                    .color(Color32::BLACK)
-                                    .strong(),
-                            )
-                            .fill(TEAL),
-                        )
-                        .clicked()
-                    {
-                        match self.plan() {
-                            Ok(j) => self.jobs = j,
-                            Err(e) => self.status = format!("{e:#}"),
-                        }
-                    }
-                });
-            });
         });
+        ui.add_enabled_ui(!self.scanning(), |ui| self.filters(ui));
     }
 }
 impl eframe::App for App {
@@ -639,7 +518,7 @@ impl eframe::App for App {
         let reply = self.poll(ctx);
         self.handle(reply);
         let busy = self.pending.is_some();
-        let modal = !self.jobs.is_empty() || self.undo_dialog;
+        let modal = !self.jobs.is_empty() || self.undo_dialog || self.mask_dialog || self.extra;
         self.finish_scan(ctx);
         let mut dropped = None;
         self.browser.prefs.size =
@@ -725,7 +604,7 @@ impl eframe::App for App {
             .width_range(170.0..=460.0)
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!modal && !busy, |ui| {
-                    ui.heading("Folders");
+                    ui.strong("Folders");
                     ui.menu_button("Artwork tools", |ui| {
                         if ui.button("Load folder.jpg").clicked() {
                             let result = (|| {
@@ -749,8 +628,9 @@ impl eframe::App for App {
                                         &self
                                             .songs
                                             .iter()
-                                            .find(|s| s.selected)
-                                            .context("Select a track first")?
+                                            .find(|s| Some(&s.path) == self.browser.focus.as_ref())
+                                            .or_else(|| self.songs.iter().find(|s| s.selected))
+                                            .context("Focus or check a track first")?
                                             .path,
                                     )?,
                                 };
@@ -774,9 +654,12 @@ impl eframe::App for App {
                 });
             });
         self.browser.prefs.sidebar = sidebar.response.rect.width();
-        CentralPanel::default().show(ctx, |ui| {
-            ui.add_enabled_ui(!modal && !busy && !self.scanning(), |ui| self.table(ui));
-        });
+        CentralPanel::default()
+            .frame(Frame::central_panel(&ctx.style()).fill(ctx.style().visuals.extreme_bg_color))
+            .show(ctx, |ui| {
+                ui.add_enabled_ui(!modal && !busy && !self.scanning(), |ui| self.table(ui));
+            });
+        self.dialogs(ctx);
         if !self.jobs.is_empty() {
             eg::Modal::new(Id::new("review")).show(ctx, |ui| {
                 ui.set_width((ctx.screen_rect().width() * 0.76).min(950.));
@@ -846,6 +729,10 @@ impl eframe::App for App {
     }
 }
 fn main() -> eframe::Result {
+    if std::env::args_os().nth(1).is_some_and(|v| v == "--version") {
+        println!("GrooveTag {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let prefs = Prefs::read();
     let mut viewport = ViewportBuilder::default()
         .with_inner_size(prefs.size.unwrap_or([1340., 790.]))
@@ -865,8 +752,16 @@ fn main() -> eframe::Result {
             style.visuals = Visuals::dark();
             style.visuals.panel_fill = Color32::from_rgb(22, 29, 39);
             style.visuals.selection.bg_fill = Color32::from_rgb(23, 98, 97);
-            style.spacing.button_padding = vec2(9., 5.);
-            style.spacing.item_spacing = vec2(7., 5.);
+            style.spacing.button_padding = vec2(7., 3.);
+            style.spacing.item_spacing = vec2(5., 3.);
+            style.spacing.interact_size.y = 20.;
+            style.spacing.window_margin = Margin::same(4);
+            style
+                .text_styles
+                .insert(TextStyle::Body, FontId::proportional(12.5));
+            style
+                .text_styles
+                .insert(TextStyle::Button, FontId::proportional(12.5));
             cc.egui_ctx.set_style(style);
             let mut a = App {
                 pattern: "%1 - %2".into(),
@@ -876,7 +771,7 @@ fn main() -> eframe::Result {
             };
             let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
             if prefs.light {
-                cc.egui_ctx.set_visuals(Visuals::light())
+                cc.egui_ctx.set_visuals(classic::light())
             }
             a.browser.prefs = prefs;
             let p = std::env::args_os()

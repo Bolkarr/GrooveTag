@@ -131,6 +131,7 @@ fn online_mapping_and_path_import() -> Result<()> {
     app.songs[0].selected = true;
     app.tab = 1;
     app.edits[10] = "line one\nline two".into();
+    app.enabled[10] = true;
     let job = app.plan()?.pop().unwrap();
     std::fs::write(&path, b"changed")?;
     assert!(apply(root, &job, None).is_err());
@@ -219,5 +220,63 @@ fn browser_workflow() -> Result<()> {
         .unwrap()
         .to_string()
         .contains("Single-track"));
+    Ok(())
+}
+
+#[test]
+fn checked_fields_and_masks() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("09 - STUDIO_NORTH - Blue_WAVES.flac");
+    assert!(Command::new("ffmpeg")
+        .args([
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=0.2",
+            "-metadata",
+            "artist=Keeps",
+            "-metadata",
+            "track=7",
+            "-metadata",
+            "genre=Jazz"
+        ])
+        .arg(&path)
+        .status()?
+        .success());
+    let mut app = super::App {
+        pattern: "%d - %1 - %2".into(),
+        tab: 2,
+        import_case: 3,
+        import_spaces: true,
+        ..Default::default()
+    };
+    app.navigate(dir.path());
+    wait_scan(&mut app);
+    app.songs[0].selected = true;
+    let parsed = app.plan()?;
+    assert_eq!(parsed[0].tags[0], "Studio North");
+    assert_eq!(parsed[0].tags[1], "Blue Waves");
+    assert_eq!(parsed[0].tags[5], "7");
+    app.tab = 1;
+    app.edits[0] = "Do not apply".into();
+    app.edits[8] = "Composer".into();
+    app.edits[12] = "Conductor".into();
+    for n in [4, 8, 12] {
+        app.enabled[n] = true;
+    }
+    app.jobs = app.plan()?;
+    app.save()?;
+    wait_scan(&mut app);
+    assert_eq!(app.songs[0].tags[0], "Keeps");
+    assert_eq!(app.songs[0].tags[4], "");
+    app.tab = 0;
+    app.pattern = "%co - %cp".into();
+    app.songs[0].selected = true;
+    assert!(app.plan()?[0].dest.ends_with("Conductor - Composer.flac"));
+    app.revert()?;
+    wait_scan(&mut app);
+    assert_eq!(app.songs[0].tags[4], "Jazz");
     Ok(())
 }

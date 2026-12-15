@@ -28,7 +28,7 @@ const HEAD: [&str; 16] = [
     "Type",
 ];
 const WIDTH: [f32; 16] = [
-    236., 145., 145., 155., 62., 95., 58., 68., 55., 49., 54., 145., 140., 165., 84., 60.,
+    213., 145., 144., 166., 55., 90., 58., 56., 57., 43., 54., 145., 140., 165., 84., 60.,
 ];
 const TAG: [usize; 16] = [0, 0, 2, 1, 3, 4, 5, 0, 0, 0, 6, 7, 8, 9, 0, 0];
 
@@ -57,13 +57,13 @@ impl Default for Prefs {
             last: PathBuf::new(),
             recent: vec![],
             favorites: vec![],
-            light: false,
-            compact: false,
+            light: true,
+            compact: true,
             collapsed: false,
             hide_folder: false,
             hide_file: false,
             hidden: false,
-            sidebar: 225.,
+            sidebar: 246.,
             size: None,
             pos: None,
             columns: (0..16).collect(),
@@ -531,6 +531,7 @@ fn branch(
                 b.expanded.insert(p.to_owned());
             }
         }
+        classic::folder_icon(ui);
         let name = if depth == 0 {
             p.display().to_string()
         } else {
@@ -696,8 +697,9 @@ impl App {
             p.hidden_cols = [false; 16];
         }
     }
-    pub fn table(&mut self, ui: &mut Ui) {
+    pub fn filters(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
+            ui.label("Filter by");
             let fields = std::iter::once("All fields")
                 .chain(HEAD)
                 .collect::<Vec<_>>();
@@ -711,6 +713,7 @@ impl App {
                 });
             ui.add(
                 TextEdit::singleline(&mut self.filter)
+                    .id(Id::new("quick-filter"))
                     .desired_width(170.)
                     .hint_text("Filter tracks…"),
             );
@@ -718,8 +721,8 @@ impl App {
                 "Select visible",
                 "None",
                 "Invert",
-                "Hide checked",
-                "Show all",
+                "Hide Selected Files",
+                "Show All",
             ]
             .iter()
             .enumerate()
@@ -730,7 +733,8 @@ impl App {
             }
             ui.menu_button("Columns", |ui| self.columns(ui));
         });
-        ui.separator();
+    }
+    pub fn table(&mut self, ui: &mut Ui) {
         let rows = self.rows();
         if rows.is_empty() {
             ui.add_space(25.);
@@ -814,10 +818,18 @@ impl App {
                                     if ui.visuals().dark_mode {
                                         BLUE
                                     } else {
-                                        Color32::from_rgb(201, 239, 230)
+                                        if r % 2 == 0 {
+                                            Color32::from_rgb(194, 251, 211)
+                                        } else {
+                                            Color32::from_rgb(237, 255, 242)
+                                        }
                                     }
                                 } else {
-                                    ui.visuals().faint_bg_color
+                                    if ui.visuals().dark_mode {
+                                        ui.visuals().faint_bg_color
+                                    } else {
+                                        Color32::from_rgb(246, 249, 252)
+                                    }
                                 },
                             );
                         }
@@ -940,6 +952,7 @@ impl App {
         }
         self.songs[i].selected = true;
         self.edits = self.songs[i].tags.clone();
+        self.extra = true;
         self.browser.focus = Some(self.songs[i].path.clone());
         self.browser.anchor = self.browser.focus.clone();
         self.inspect(i, ctx);
@@ -970,8 +983,8 @@ impl App {
                     "Select visible",
                     "Clear selection",
                     "Invert visible",
-                    "Hide checked",
-                    "Show all",
+                    "Hide Selected Files",
+                    "Show All",
                 ]
                 .iter()
                 .enumerate()
@@ -1022,7 +1035,7 @@ impl App {
                 let p = &mut self.browser.prefs;
                 if ui.checkbox(&mut p.light, "Light theme").changed() {
                     ui.ctx().set_visuals(if p.light {
-                        Visuals::light()
+                        classic::light()
                     } else {
                         Visuals::dark()
                     })
@@ -1040,24 +1053,21 @@ impl App {
                 ui.hyperlink_to("Project guide", "https://github.com/Bolkarr/GrooveTag");
             });
             ui.separator();
-            if ui.button("Up").on_hover_text("Parent folder").clicked() {
-                if let Some(parent) = self.root.clone().parent() {
-                    self.navigate(parent)
-                }
-            }
-            if ui.button("↻").on_hover_text("Refresh folder").clicked() {
-                self.navigate(Path::new(&self.address.clone()))
-            }
             if ui
                 .button(if self.browser.prefs.collapsed {
-                    "Show tools  F8"
+                    "Show Tools Bar (F8)"
                 } else {
-                    "Hide tools  F8"
+                    "Hide Tools Bar (F8)"
                 })
                 .clicked()
             {
                 self.browser.prefs.collapsed ^= true
             }
         });
+    }
+}
+impl Browser {
+    pub fn manual_order(&mut self) {
+        self.sort.clear()
     }
 }
