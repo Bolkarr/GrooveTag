@@ -64,7 +64,13 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 
 **Acceptance** Edit one track at a time in visible order and stay on the same file after a failed save. Batch-edit only genre across several albums. Verify that titles, track totals, embedded images and unrelated fields survive. Restore the original bytes after tag removal.
 
-## v0.6.0 — Online releases and track matching
+## v0.6.0 — File integrity, selection and online track matching
+
+- [x] Verify backup bytes, saved fields, front art, stream properties, encoded audio and decoded samples for tag edits. Recheck installed bytes and roll back on mismatch.
+- [x] Show progress and allow stopping between files. Test corrupt input and forced rollback.
+- [x] Replace selection buttons with a three-state checkbox aligned over file checkboxes.
+- [x] Compare local and online tracks, edit titles, reorder with arrows, map by disc and track, choose fields and fill empty tags only.
+- [ ] Expand coverage for unusual multi-stream containers, third-party metadata and filesystem failures.
 
 [Track progress in #4](https://github.com/Bolkarr/GrooveTag/issues/4)
 

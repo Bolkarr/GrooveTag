@@ -2,6 +2,7 @@ mod browser;
 mod classic;
 mod editor;
 mod lyrics;
+mod matching;
 use browser::*;
 mod library;
 mod online;
@@ -58,12 +59,14 @@ struct App {
     albums: Vec<Album>,
     album: Option<Album>,
     tracks: Vec<Track>,
+    mapping: matching::Mapping,
     offset: usize,
     pending: Option<Receiver<Result<Reply>>>,
     texture: Option<TextureHandle>,
     cover: Option<Vec<u8>>,
     image_path: String,
     jobs: Vec<Job>,
+    writing: Option<Batch>,
     undo: Vec<Undo>,
     undo_dialog: bool,
 }
@@ -109,6 +112,7 @@ impl App {
         self.texture = None;
         self.album = None;
         self.tracks.clear();
+        self.mapping = Default::default();
         self.pending = None;
         self.offset = 0;
     }
@@ -160,6 +164,7 @@ impl App {
     }
     fn plan(&self) -> Result<Vec<Job>> {
         let mut jobs = vec![];
+        let mut mapped = std::collections::HashSet::new();
         if self.tab == 1 && self.browser.single.is_some() {
             let selected: Vec<_> = self.songs.iter().filter(|s| s.selected).collect();
             ensure!(
@@ -219,9 +224,17 @@ impl App {
                 _ => {
                     if !self.tracks.is_empty() {
                         let a = self.album.as_ref().context("Select an album")?;
+                        let index = self
+                            .mapping
+                            .index(s, n, &self.tracks, self.offset)
+                            .with_context(|| s.path.display().to_string())?;
+                        ensure!(
+                            mapped.insert(index),
+                            "Two files match the same track. Review the mapping."
+                        );
                         let t = self
                             .tracks
-                            .get(n + self.offset)
+                            .get(index)
                             .context("Too many selected files for the available tracks")?;
                         for (i, v) in [
                             (0, &t.artist),
@@ -233,7 +246,10 @@ impl App {
                             (6, &t.disc),
                             (7, &a.artist),
                         ] {
-                            if !v.is_empty() {
+                            if self.mapping.fields[i]
+                                && (!self.mapping.fill_only || tags[i].is_empty())
+                                && !v.is_empty()
+                            {
                                 tags[i] = v.clone()
                             }
                         }
@@ -260,26 +276,114 @@ impl App {
             history.insert(0, self.pattern.clone());
             history.truncate(10);
         }
-        self.undo.clear();
-        for j in &jobs {
-            match apply(&self.root, j, self.cover.as_deref()) {
-                Ok(u) => self.undo.push(u),
-                Err(e) => {
-                    let n = self.undo.len();
-                    self.refresh_written();
-                    return Err(e.context(format!(
-                        "Stopped after {n} files • {}",
-                        j.song.path.display()
-                    )));
+        let root = self.root.clone();
+        let cover = self.cover.clone();
+        let total = jobs.len();
+        let (send, receive) = channel();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = stop.clone();
+        std::thread::Builder::new()
+            .name("verified-writes".into())
+            .spawn(move || {
+                for j in jobs {
+                    if flag.load(std::sync::atomic::Ordering::Acquire) {
+                        break;
+                    }
+                    if send.send(WriteEvent::Start(j.song.path.clone())).is_err() {
+                        return;
+                    }
+                    match apply(&root, &j, cover.as_deref()) {
+                        Ok(undo) => {
+                            if send.send(WriteEvent::Saved(undo)).is_err() {
+                                return;
+                            }
+                        }
+                        Err(e) => {
+                            let _ = send.send(WriteEvent::Failed(format!(
+                                "{} • {e:#}",
+                                j.song.path.display()
+                            )));
+                            return;
+                        }
+                    }
+                }
+                let _ = send.send(WriteEvent::Done);
+            })?;
+        self.writing = Some(Batch {
+            receive,
+            stop,
+            total,
+            current: Default::default(),
+            completed: 0,
+        });
+        Ok(())
+    }
+    fn poll_batch(&mut self) {
+        let Some(batch) = self.writing.as_mut() else {
+            return;
+        };
+        let status = loop {
+            use std::sync::mpsc::TryRecvError;
+            match batch.receive.try_recv() {
+                Ok(WriteEvent::Start(p)) => batch.current = p,
+                Ok(WriteEvent::Saved(u)) => {
+                    if batch.completed == 0 {
+                        self.undo.clear();
+                    }
+                    batch.completed += 1;
+                    self.undo.push(u);
+                }
+                Ok(WriteEvent::Failed(message)) => {
+                    break format!(
+                        "Stopped after {} verified files • {message}",
+                        batch.completed
+                    )
+                }
+                Ok(WriteEvent::Done) => {
+                    break format!(
+                        "{} and verified {} of {} files • Originals in .groovetag-backups",
+                        if batch.completed == batch.total {
+                            "Saved"
+                        } else {
+                            "Stopped"
+                        },
+                        batch.completed,
+                        batch.total
+                    )
+                }
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => {
+                    break format!(
+                        "Save interrupted after {} files. Check backups.",
+                        batch.completed
+                    )
                 }
             }
-        }
+        };
+        self.writing = None;
         self.refresh_written();
-        self.status = format!(
-            "Saved {} files • Originals in .groovetag-backups",
-            jobs.len()
-        );
-        Ok(())
+        self.status = status;
+    }
+    fn batch_progress(&self, ctx: &eg::Context) {
+        let Some(b) = &self.writing else {
+            return;
+        };
+        ctx.request_repaint_after(std::time::Duration::from_millis(70));
+        if ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            b.stop.store(true, std::sync::atomic::Ordering::Release);
+        }
+        dialog(ctx, "progress", "Saving and verifying files".into(), |ui| {
+            ui.set_width(490.);
+            ui.label(format!("{} of {} verified", b.completed, b.total));
+            ui.add(ProgressBar::new(b.completed as f32 / b.total as f32));
+            ui.add(Label::new(b.current.display().to_string()).truncate());
+            if b.stop.load(std::sync::atomic::Ordering::Acquire) {
+                ui.label("Stopping after the current file…");
+            } else if ui.button("Stop after current file").clicked() {
+                b.stop.store(true, std::sync::atomic::Ordering::Release);
+            }
+        });
     }
     fn revert(&mut self) -> Result<()> {
         self.undo_dialog = false;
@@ -311,8 +415,13 @@ impl App {
                     self.request(ui.ctx(), move || search(&q, apple));
                 }
             }
-            if ui.button("Use selected tags").clicked() {
-                if let Some(s) = self.songs.iter().find(|s| s.selected) {
+            if ui.button("Use focused tags").clicked() {
+                if let Some(s) = self
+                    .songs
+                    .iter()
+                    .find(|s| Some(&s.path) == self.browser.focus.as_ref())
+                    .or_else(|| self.songs.iter().find(|s| s.selected))
+                {
                     self.query = format!("{} {}", s.tags[0], s.tags[2]);
                 }
             }
@@ -331,6 +440,7 @@ impl App {
  if ui.button("Get tags").clicked(){let b=a.clone();self.request(ui.ctx(),move||tracks(&b))}
  if ui.button("Get cover").clicked(){self.request(ui.ctx(),move||art(&a))}
  if !self.tracks.is_empty(){
+ if ui.button("Match tracks…").clicked(){self.mapping.open=true;}
  if ui.button("Discard tags").clicked(){self.tracks.clear()}
  ui.label("Skip");ui.add(DragValue::new(&mut self.offset).range(0..=self.tracks.len().saturating_sub(1)));
  }
@@ -545,10 +655,16 @@ impl eframe::App for App {
         }
     }
     fn update(&mut self, ctx: &eg::Context, _: &mut eframe::Frame) {
+        self.poll_batch();
         let reply = self.poll(ctx);
         self.handle(reply);
         let busy = self.pending.is_some();
-        let modal = !self.jobs.is_empty() || self.undo_dialog || self.mask_dialog || self.extra;
+        let modal = self.writing.is_some()
+            || !self.jobs.is_empty()
+            || self.undo_dialog
+            || self.mapping.open
+            || self.mask_dialog
+            || self.extra;
         self.finish_scan(ctx);
         if self.tab == 1 && self.jobs.is_empty() {
             self.load_unchecked();
@@ -694,6 +810,8 @@ impl eframe::App for App {
                 ui.add_enabled_ui(!modal && !busy && !self.scanning(), |ui| self.table(ui));
             });
         self.dialogs(ctx);
+        self.batch_progress(ctx);
+        self.mapping_dialog(ctx);
         if !self.jobs.is_empty() {
             dialog(
                 ctx,
@@ -721,7 +839,7 @@ impl eframe::App for App {
                             },
                         );
                     }
-                    ui.label("Originals will be copied to .groovetag-backups in the open folder.");
+                    ui.label("Each file is backed up and verified before continuing. Tag edits require FFmpeg and FFprobe.");
                     ScrollArea::vertical()
                         .max_height(ctx.screen_rect().height() * 0.56)
                         .show(ui, |ui| {
@@ -862,7 +980,9 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
             vec2(
                 match name {
                     "full_editor" => (ctx.screen_rect().width() - 65.).min(956.),
+                    "progress" => 490.,
                     "mask_dialog" => 498.,
+                    "match" => (ctx.screen_rect().width() - 70.).min(930.),
                     "review" => (ctx.screen_rect().width() * 0.76).min(950.),
                     _ => 320.,
                 },
@@ -888,4 +1008,18 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
     });
     let bound = ((ctx.screen_rect().size() - response.response.rect.size()) * 0.5).max(Vec2::ZERO);
     ctx.data_mut(|d| d.insert_temp(key, offset.clamp(-bound, bound)));
+}
+
+enum WriteEvent {
+    Start(PathBuf),
+    Saved(Undo),
+    Failed(String),
+    Done,
+}
+struct Batch {
+    receive: Receiver<WriteEvent>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    total: usize,
+    completed: usize,
+    current: PathBuf,
 }

@@ -1,3 +1,4 @@
+mod integrity;
 use anyhow::{bail, ensure, Context, Result};
 use lofty::tag::TagType;
 use lofty::{
@@ -37,6 +38,8 @@ pub struct Job {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Undo {
     backup_stamp: [u64; 4],
+    #[serde(default)]
+    original_hash: Option<integrity::Hash>,
     original: PathBuf,
     backup: PathBuf,
     dest: PathBuf,
@@ -307,6 +310,12 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
         .join(src.strip_prefix(root)?);
     fs::create_dir_all(backup.parent().unwrap())?;
     fs::copy(src, &backup)?;
+    let original = integrity::synced(&backup)?;
+    ensure!(
+        integrity::digest(src)? == original,
+        "Backup verification failed"
+    );
+    let backup_stamp = stamp(&backup)?;
     let parent = j.dest.parent().unwrap();
     fs::create_dir_all(parent)?;
     let tmp = tempfile::tempdir_in(parent)?;
@@ -379,6 +388,15 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
             }
         }
         let saved = read(&stage)?;
+        if cover.is_none() {
+            ensure!(saved.art == j.song.art, "Unexpected artwork change");
+            if saved.art {
+                ensure!(
+                    artwork(&backup)? == artwork(&stage)?,
+                    "Embedded cover changed unexpectedly"
+                );
+            }
+        }
         for i in 0..LABEL.len() {
             if saved.tags[i] != j.tags[i] {
                 if [5, 6].contains(&i)
@@ -409,18 +427,24 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
             );
         }
     }
-    validate(root, std::slice::from_ref(j))?;
-    if src == &j.dest {
-        fs::rename(stage, src)?
+    let verified = integrity::synced(&stage)?;
+    if j.tags != j.song.tags || cover.is_some() {
+        integrity::verify_audio(&backup, &stage)
+            .with_context(|| format!("Audio check failed for {}", src.display()))?;
     } else {
-        fs::hard_link(&stage, &j.dest)?;
-        fs::remove_file(stage)?;
-        fs::remove_file(src)?;
+        ensure!(original == verified, "Rename copy mismatch");
     }
+    ensure!(
+        stamp(&backup)? == backup_stamp,
+        "Backup changed during verification"
+    );
+    validate(root, std::slice::from_ref(j))?;
+    integrity::install(&stage, src, &j.dest, verified)?;
     Ok(Undo {
         original: src.clone(),
         dest: j.dest.clone(),
-        backup_stamp: stamp(&backup)?,
+        backup_stamp,
+        original_hash: Some(original),
         backup,
         version: stamp(&j.dest)?,
     })
@@ -441,12 +465,19 @@ impl Undo {
         let tmp = tempfile::tempdir_in(self.original.parent().unwrap())?;
         let path = tmp.path().join("restore");
         fs::copy(&self.backup, &path)?;
-        if self.dest == self.original {
-            fs::rename(path, &self.original)?
-        } else {
-            fs::hard_link(path, &self.original)?;
-            fs::remove_file(&self.dest)?
-        }
-        Ok(())
+        let hash = integrity::synced(&path)?;
+        ensure!(
+            self.original_hash.is_none_or(|expected| expected == hash),
+            "Original backup checksum mismatch"
+        );
+        ensure!(
+            hash == integrity::digest(&self.backup)?,
+            "Restore copy mismatch"
+        );
+        ensure!(
+            stamp(&self.dest)? == self.version && stamp(&self.backup)? == self.backup_stamp,
+            "Files changed during restore"
+        );
+        integrity::install(&path, &self.dest, &self.original, hash)
     }
 }

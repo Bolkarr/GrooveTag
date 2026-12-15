@@ -398,6 +398,12 @@ impl App {
             })
             .collect()
     }
+    pub fn check_list(&mut self, rows: &[usize], checked: bool) {
+        for &i in rows {
+            self.songs[i].selected = checked;
+        }
+        self.browser.anchor = None;
+    }
     pub fn select_rows(&mut self, action: usize) {
         let rows = self.rows();
         match action {
@@ -742,18 +748,12 @@ impl App {
                     .desired_width(170.)
                     .hint_text("Filter tracks…"),
             );
-            for (n, label) in [
-                "Select visible",
-                "None",
-                "Invert",
-                "Hide Selected Files",
-                "Show All",
-            ]
-            .iter()
-            .enumerate()
+            for (n, label) in ["Invert", "Hide Selected Files", "Show All"]
+                .iter()
+                .enumerate()
             {
                 if ui.button(*label).clicked() {
-                    self.select_rows(n)
+                    self.select_rows(n + 2)
                 }
             }
             ui.menu_button("Columns", |ui| self.columns(ui));
@@ -793,7 +793,15 @@ impl App {
         ScrollArea::horizontal().id_salt("grid").show(ui, |ui| {
             ui.set_min_width(total);
             ui.horizontal(|ui| {
-                ui.add_space(32.);
+                let checked=rows.iter().filter(|&&i|self.songs[i].selected).count();
+                let mut all=checked==rows.len();
+                ui.add_space(6.);
+                ui.allocate_ui_with_layout(vec2(26.,24.),Layout::left_to_right(Align::Center),|ui|{
+                    let partial=checked>0&&!all; if ui.add(Checkbox::new(&mut all,"").indeterminate(partial))
+                        .on_hover_text("Select or clear all listed files • Hidden files keep their selection").changed(){
+                        self.check_list(&rows,all);
+                    }
+                });
                 for &k in &cols {
                     let arrow = self
                         .browser

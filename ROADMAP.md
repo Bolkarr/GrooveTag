@@ -81,6 +81,12 @@ Use literal separators. Linux paths use `/` and imported masks can use backslash
 | `%aa/%3/CD %#/%6 - %2` | Multi-disc folders |
 | `%aa/%3/%6 - %1 - %2` | Compilation with per-track artist |
 
+## v0.6 file integrity and matching
+
+Every tag save must pass the [per-file verification procedure](README.md#verification-on-every-save). Keep these checks mandatory as new formats and lookup sources are added. Extend tests to cover fault injection during disk writes, multi-stream recordings and preservation of unfamiliar metadata.
+
+The file-list header now selects or clears the listed tracks without changing hidden selections. Match tracks compares local and remote titles and durations and supports explicit disc and track matching. Full provider and matching plans remain in [the task list](TODO.md).
+
 ## v0.5 lyrics and karaoke
 
 Alpha 1 adds optional [LRCLIB](https://lrclib.net/docs) lookup for a single track. Compare releases by title, artist, album and duration, preview the match and stage plain lyrics or save synchronized lines as a sibling LRC. Existing LRC files are protected. The editor flags possible timing mismatches.

@@ -117,6 +117,7 @@ fn online_mapping_and_path_import() -> Result<()> {
     });
     app.tracks.push(Track {
         title: "Sun".into(),
+        seconds: None,
         disc: "1".into(),
         number: "2".into(),
         artist: "North".into(),
@@ -142,7 +143,8 @@ fn online_mapping_and_path_import() -> Result<()> {
 fn wait_scan(app: &mut super::App) {
     let ctx = eframe::egui::Context::default();
     let start = std::time::Instant::now();
-    while app.scanning() {
+    while app.scanning() || app.writing.is_some() {
+        app.poll_batch();
         assert!(start.elapsed().as_secs() < 10, "Scan timed out");
         app.finish_scan(&ctx);
         std::thread::sleep(std::time::Duration::from_millis(5))
@@ -502,5 +504,111 @@ fn unchecked_and_sequential_edits() -> Result<()> {
     assert!(app.save_track(&ctx, Some(0)).is_err());
     assert_eq!(app.browser.single, Some(p));
     assert_eq!(app.edits[4], "Rock");
+    Ok(())
+}
+
+#[test]
+fn filtered_header_and_disc_mapping() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut app = super::App {
+        root: tmp.path().into(),
+        tab: 3,
+        album: Some(Album {
+            name: "Live".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for disc in [1, 2] {
+        let path = tmp.path().join(format!("sample-disc-{disc}.flac"));
+        assert!(Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=duration=0.15",
+                "-metadata",
+                &format!("disc={disc}"),
+                "-metadata",
+                "track=1",
+                "-metadata",
+                "title=Keep"
+            ])
+            .arg(&path)
+            .status()?
+            .success());
+        app.songs.push(read(&path)?);
+        app.tracks.insert(
+            0,
+            Track {
+                title: format!("Title {disc}"),
+                number: "1".into(),
+                disc: disc.to_string(),
+                artist: "Remote".into(),
+                seconds: Some(10),
+            },
+        );
+    }
+    app.check_list(&app.rows(), true);
+    app.filter = "sample-disc-2".into();
+    app.check_list(&app.rows(), false);
+    assert!(app.songs[0].selected && !app.songs[1].selected);
+    app.check_list(&app.rows(), true);
+    app.filter.clear();
+    app.mapping.use_positions = true;
+    app.mapping.fields[0] = false;
+    let jobs = app.plan()?;
+    assert_eq!(jobs[0].tags[1], "Title 1");
+    assert_eq!(jobs[1].tags[1], "Title 2");
+    assert_eq!(jobs[1].tags[0], "");
+    app.mapping.fill_only = true;
+    assert_eq!(app.plan()?[0].tags[1], "Keep");
+    app.songs[0].tags[6].clear();
+    assert!(app.plan().is_err());
+    app.check_list(&app.rows(), false);
+    assert!(app.songs.iter().all(|s| !s.selected));
+    Ok(())
+}
+
+#[test]
+fn corrupt_file_stops_verified_batch() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut app = super::App {
+        root: tmp.path().into(),
+        tab: 1,
+        ..Default::default()
+    };
+    let good = tmp.path().join("first.flac");
+    assert!(Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=1"])
+        .arg(&good)
+        .status()?
+        .success());
+    let bytes = std::fs::read(&good)?;
+    let bad = tmp.path().join("damaged.flac");
+    let mut damaged = bytes.clone();
+    let i = damaged.len() - 50;
+    damaged[i] ^= 0x1;
+    std::fs::write(&bad, &damaged)?;
+    let last = tmp.path().join("last.flac");
+    std::fs::copy(&good, &last)?;
+    for path in [&good, &bad, &last] {
+        app.songs.push(read(path)?);
+    }
+    app.check_list(&app.rows(), true);
+    app.enabled[0] = true;
+    app.edits[0] = "New artist".into();
+    app.jobs = app.plan()?;
+    app.save()?;
+    wait_scan(&mut app);
+    assert_eq!(app.undo.len(), 1, "{}", app.status);
+    assert_eq!(read(&good)?.tags[0], "New artist");
+    assert_eq!(std::fs::read(&bad)?, damaged);
+    assert_eq!(std::fs::read(&last)?, bytes);
+    app.revert()?;
+    wait_scan(&mut app);
+    assert_eq!(std::fs::read(&good)?, bytes);
     Ok(())
 }

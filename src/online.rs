@@ -19,6 +19,7 @@ pub struct Track {
     pub artist: String,
     pub disc: String,
     pub number: String,
+    pub seconds: Option<u64>,
 }
 pub enum Reply {
     Albums(Vec<Album>),
@@ -41,7 +42,7 @@ pub(crate) fn fetch(url: &str, query: Option<&str>) -> Result<Vec<u8>> {
         "--max-filesize",
         "12000000",
         "-A",
-        "GrooveTag/0.5 (https://github.com/Bolkarr/GrooveTag)",
+        "GrooveTag/0.6 (https://github.com/Bolkarr/GrooveTag)",
     ]);
     if url.contains("musicbrainz.org") {
         cmd.args(["--retry", "2", "--retry-delay", "2"]);
@@ -154,6 +155,7 @@ pub fn tracks(a: &Album) -> Result<Reply> {
                     title: text(&t["title"]),
                     artist,
                     disc: d["position"].to_string(),
+                    seconds: t["length"].as_u64().map(|ms| (ms + 500) / 1000),
                     number: t["position"].to_string(),
                 });
             }
@@ -172,6 +174,7 @@ pub fn tracks(a: &Album) -> Result<Reply> {
                     title: text(&t["trackName"]),
                     artist: text(&t["artistName"]),
                     disc: t["discNumber"].to_string(),
+                    seconds: t["trackTimeMillis"].as_u64().map(|ms| (ms + 500) / 1000),
                     number: t["trackNumber"].to_string(),
                 });
             }

@@ -1,10 +1,12 @@
 [package]
 name="groovetag"
-version="0.5.0-alpha.1"
+version="0.6.0-alpha.1"
 edition="2021"
 license="GPL-3.0-or-later"
 
 [dependencies]
+sha2="0.10"
+rustix={version="1",features=["fs"]}
 id3="1.16"
 serde={version="1", features=["derive"]}
 lofty="0.26"

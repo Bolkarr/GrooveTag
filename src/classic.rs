@@ -639,13 +639,6 @@ impl App {
             ui.separator();
             ui.add_enabled_ui(!self.scanning(), |ui| {
                 ui.horizontal(|ui| {
-                    if tool(ui, 3, "Check visible files") {
-                        self.select_rows(0)
-                    }
-                    if tool(ui, 4, "Clear file selection") {
-                        self.select_rows(1)
-                    }
-                    ui.separator();
                     if tool(ui, 5, "Edit focused file (F5)") {
                         if let Some(i) = self
                             .songs

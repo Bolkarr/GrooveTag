@@ -177,7 +177,7 @@ impl App {
             let mut saved = read(path)?;
             saved.selected = true;
             self.songs[current] = saved;
-            self.status = "Saved 1 file • Original in .groovetag-backups".into();
+            self.status = "Saved and verified 1 file • Original in .groovetag-backups".into();
         }
         self.editor = Editor::default();
         if let Some(target) = next {
