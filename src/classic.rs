@@ -181,6 +181,50 @@ impl App {
             }
         });
     }
+    pub fn load_unchecked(&mut self) {
+        if self.copied {
+            return;
+        }
+        let mut rows: Vec<_> = self
+            .songs
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| s.selected.then_some(i))
+            .collect();
+        if let Some(path) = self
+            .browser
+            .single
+            .as_ref()
+            .or_else(|| self.browser.focus.as_ref().filter(|_| rows.is_empty()))
+        {
+            rows = self
+                .songs
+                .iter()
+                .position(|s| &s.path == path)
+                .into_iter()
+                .collect();
+        }
+        if self.loaded_rows == rows && self.loaded_checks == self.enabled {
+            return;
+        }
+        self.loaded_rows = rows;
+        self.loaded_checks = self.enabled.clone();
+        self.mixed.fill(false);
+        for i in 0..LABEL.len() {
+            if self.enabled[i] {
+                continue;
+            }
+            if let Some((&first, rest)) = self.loaded_rows.split_first() {
+                let source = &self.songs[first].tags[i];
+                self.mixed[i] = rest.iter().any(|&j| self.songs[j].tags[i] != *source);
+                if !self.mixed[i] {
+                    self.edits[i].clone_from(source);
+                    continue;
+                }
+            }
+            self.edits[i].clear();
+        }
+    }
     pub fn field(&mut self, ui: &mut Ui, i: usize, width: f32) {
         ui.horizontal(|ui| {
             ui.allocate_ui_with_layout(
@@ -197,9 +241,12 @@ impl App {
             } else {
                 TextEdit::singleline(&mut self.edits[i])
             };
-            if ui.add(field.desired_width(width)).changed() {
-                self.enabled[i] = true;
-            }
+            let hint = if self.mixed[i] && !self.enabled[i] {
+                "Mixed values"
+            } else {
+                ""
+            };
+            ui.add_enabled(self.enabled[i], field.hint_text(hint).desired_width(width));
         });
     }
     pub fn editor(&mut self, ui: &mut Ui) {
@@ -252,6 +299,8 @@ impl App {
                             .clicked()
                         {
                             self.edits = focused.unwrap().tags.clone();
+                            self.copied = true;
+                            self.mixed.fill(false);
                             self.enabled = Default::default();
                             self.browser.single = None;
                         }
@@ -382,9 +431,9 @@ impl App {
     }
     pub fn dialogs(&mut self, ctx: &eg::Context) {
         if self.mask_dialog {
-            eg::Modal::new(Id::new("mask_dialog")).show(ctx, |ui| {
+            dialog(ctx, "mask_dialog", "Mask Editor".into(), |ui| {
                 ui.set_width(498.);
-                ui.heading("Mask Editor");
+
                 ui.horizontal(|ui| {
                     ui.add(TextEdit::singleline(&mut self.profile_name).hint_text("Profile name"));
                     let profiles = &mut self.browser.prefs.profiles[self.tab / 2];

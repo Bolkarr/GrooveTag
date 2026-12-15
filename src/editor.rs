@@ -9,7 +9,9 @@ pub struct Editor {
     info: String,
     frames: Vec<String>,
     error: String,
+    confirm_discard: bool,
     lyrics_file: String,
+    lookup: crate::lyrics::Lookup,
 }
 
 fn export(path: &str, data: &[u8]) -> Result<()> {
@@ -98,17 +100,24 @@ impl App {
             }
         });
     }
+    fn lyrics_search(&mut self, ui: &mut Ui) {
+        self.editor
+            .lookup
+            .show(ui, &mut self.edits[10], &mut self.enabled[10]);
+    }
     fn lyrics_panel(&mut self, ui: &mut Ui) {
         ui.checkbox(&mut self.enabled[10], "Write lyrics");
-        if ui
-            .add(
-                TextEdit::multiline(&mut self.edits[10])
-                    .desired_rows(12)
-                    .desired_width(f32::INFINITY),
-            )
-            .changed()
-        {
-            self.enabled[10] = true
+        ui.add_enabled(
+            self.enabled[10],
+            TextEdit::multiline(&mut self.edits[10])
+                .hint_text(if self.mixed[10] { "Mixed values" } else { "" })
+                .desired_rows(7)
+                .desired_width(895.),
+        );
+        if self.songs.iter().filter(|s| s.selected).count() == 1 {
+            self.lyrics_search(ui);
+        } else {
+            ui.small("Open a single track to search LRCLIB and export timed lyrics.");
         }
         ui.horizontal_wrapped(|ui| {
             if ui.button("Remove leading spaces").clicked() {
@@ -140,8 +149,49 @@ impl App {
             }
         });
     }
+    // Keep the displayed sort and filter order when saving one track at a time.
+    pub fn save_track(&mut self, ctx: &eg::Context, next: Option<usize>) -> Result<()> {
+        let path = self.browser.single.as_ref().context("Open one track")?;
+        let current = self
+            .songs
+            .iter()
+            .position(|s| &s.path == path)
+            .context("Track no longer listed")?;
+        ensure!(
+            self.songs[current].selected && self.songs.iter().filter(|s| s.selected).count() == 1,
+            "Select just this track"
+        );
+        let changed = self.cover.is_some()
+            || self.swap
+            || self.trim
+            || self.number
+            || self
+                .edits
+                .iter()
+                .enumerate()
+                .any(|(i, v)| self.enabled[i] && v != &self.songs[current].tags[i]);
+        if changed {
+            let jobs = self.plan()?;
+            let undo = apply(&self.root, &jobs[0], self.cover.as_deref())?;
+            self.undo = vec![undo];
+            let mut saved = read(path)?;
+            saved.selected = true;
+            self.songs[current] = saved;
+            self.status = "Saved 1 file • Original in .groovetag-backups".into();
+        }
+        self.editor = Editor::default();
+        if let Some(target) = next {
+            self.edit_one(target, ctx);
+        } else {
+            self.extra = false;
+            self.reset();
+            self.inspect(current, ctx);
+        }
+        Ok(())
+    }
     pub fn tag_editor(&mut self, ctx: &eg::Context) {
         self.tab = 1;
+        self.load_unchecked();
         let count = self.songs.iter().filter(|s| s.selected).count();
         let first = self
             .songs
@@ -156,6 +206,7 @@ impl App {
                     ..Default::default()
                 };
                 self.browser.focus = Some(p.clone());
+                self.editor.lookup.init(&self.songs[i]);
                 self.inspect(i, ctx);
                 if let Ok(f) = lofty::read_from_path(&p) {
                     let a = f.properties();
@@ -182,7 +233,15 @@ impl App {
             self.editor.error = r.err().map(|e| e.to_string()).unwrap_or_default();
             self.editor.page = 0;
         }
-        eg::Modal::new(Id::new("full_editor")).show(ctx, |ui| self.editor_contents(ui, count));
+        dialog(
+            ctx,
+            "full_editor",
+            format!(
+                "Tag Editor   [{count} {}]",
+                if count == 1 { "file" } else { "files" }
+            ),
+            |ui| self.editor_contents(ui, count),
+        );
         if !self.extra {
             self.editor = Editor::default();
         }
@@ -274,7 +333,6 @@ impl App {
         let width = (ctx.screen_rect().width() - 65.).min(956.);
         ui.set_width(width);
         ui.horizontal(|ui| {
-            ui.heading(format!("Tag Editor   [{count} files]"));
             if let Some(p) = &self.editor.path {
                 ui.add(Label::new(p.display().to_string()).truncate());
             }
@@ -304,7 +362,7 @@ impl App {
                 self.editor_page(ui, width);
             });
         ui.separator();
-        ui.label("Typing checks a field. A checked blank clears it. Cover changes apply to every checked file.");
+        ui.label("Check a field to edit it. A checked blank clears it. Cover changes apply to every checked file.");
         if self.swap || self.number || self.trim {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
@@ -317,7 +375,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             if ui.button("Select populated").clicked() {
                 for i in 0..LABEL.len() {
-                    self.enabled[i] = !self.edits[i].is_empty()
+                    self.enabled[i] = !self.edits[i].is_empty() && !self.mixed[i]
                 }
             }
             if ui.button("Select none").clicked() {
@@ -330,7 +388,34 @@ impl App {
                     }
                 }
             }
-            ui.add_space(30.);
+            if self.browser.single.is_some() {
+                let visible = self.rows();
+                let pos = visible
+                    .iter()
+                    .position(|&i| Some(&self.songs[i].path) == self.browser.single.as_ref());
+                for (name, delta) in [("Save and Previous", -1), ("Save and Next", 1)] {
+                    let target = pos
+                        .and_then(|n| n.checked_add_signed(delta))
+                        .and_then(|n| visible.get(n))
+                        .copied();
+                    if ui
+                        .add_enabled(target.is_some(), Button::new(name))
+                        .clicked()
+                    {
+                        if let Err(e) = self.save_track(&ctx, target) {
+                            self.editor.error = format!("{e:#}")
+                        }
+                        return;
+                    }
+                }
+            }
+            if ui
+                .button("Cancel")
+                .on_hover_text("Discard staged edits")
+                .clicked()
+            {
+                self.editor.confirm_discard = true;
+            }
             if ui.button("Back").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                 self.extra = false;
             }
@@ -351,6 +436,12 @@ impl App {
                 .on_hover_text("Save directly with backups")
                 .clicked()
             {
+                if self.browser.single.is_some() {
+                    if let Err(e) = self.save_track(&ctx, None) {
+                        self.editor.error = format!("{e:#}")
+                    }
+                    return;
+                }
                 match self.plan() {
                     Err(e) => self.editor.error = format!("{e:#}"),
                     Ok(j) => {
@@ -362,6 +453,25 @@ impl App {
                 }
             }
         });
+        if self.editor.confirm_discard {
+            ui.horizontal(|ui| {
+                ui.label("Discard all staged tag and cover edits?");
+                if ui.button("Discard edits").clicked() {
+                    self.extra = false;
+                    self.reset();
+                    if let Some(i) = self
+                        .songs
+                        .iter()
+                        .position(|s| Some(&s.path) == self.browser.focus.as_ref())
+                    {
+                        self.inspect(i, &ctx);
+                    }
+                }
+                if ui.button("Keep editing").clicked() {
+                    self.editor.confirm_discard = false;
+                }
+            });
+        }
     }
 }
 // ID3v2.4.0 native frames, section 4 index, https://id3.org/id3v2.4.0-frames

@@ -81,6 +81,12 @@ Use literal separators. Linux paths use `/` and imported masks can use backslash
 | `%aa/%3/CD %#/%6 - %2` | Multi-disc folders |
 | `%aa/%3/%6 - %1 - %2` | Compilation with per-track artist |
 
+## v0.5 lyrics and karaoke
+
+Alpha 1 adds optional [LRCLIB](https://lrclib.net/docs) lookup for a single track. Compare releases by title, artist, album and duration, preview the match and stage plain lyrics or save synchronized lines as a sibling LRC. Existing LRC files are protected. The editor flags possible timing mismatches.
+
+Future work includes a synchronized scrolling preview, timing offsets, a policy for moving sidecars when songs are renamed, batch matching with per-song review and ID3 SYLT support. Keep remote queries opt-in and retain manual lyrics entry offline.
+
 ## Advanced editor field inventory
 
 The five groups below describe intended coverage. Some containers cannot store every field. Show unsupported fields before applying edits and verify each supported mapping by saving and reopening a disposable file.

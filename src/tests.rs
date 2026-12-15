@@ -442,3 +442,65 @@ fn embed_album_and_restart_undo() -> Result<()> {
     assert!((0..3).all(|n| root.join(format!("{n}.flac")).exists()));
     Ok(())
 }
+
+#[test]
+fn unchecked_and_sequential_edits() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = super::App {
+        root: dir.path().into(),
+        tab: 1,
+        ..Default::default()
+    };
+    for name in ["One", "Skip", "Two"] {
+        let prefix = if name == "Skip" { "" } else { "keep-track-" };
+        let path = dir.path().join(format!("{prefix}{name}.flac"));
+        assert!(Command::new("ffmpeg")
+            .args([
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=duration=0.1",
+                "-metadata",
+                "artist=Orion",
+                "-metadata",
+                &format!("title={name}")
+            ])
+            .arg(&path)
+            .status()?
+            .success());
+        let mut song = read(&path)?;
+        song.selected = true;
+        app.songs.push(song);
+    }
+    app.load_unchecked();
+    assert!(app.mixed[1]);
+    assert_eq!(app.edits[0], "Orion");
+    app.enabled[0] = true;
+    app.edits[0] = "new".into();
+    app.load_unchecked();
+    assert_eq!(app.edits[0], "new");
+    app.enabled[0] = false;
+    app.load_unchecked();
+    assert_eq!(app.edits[0], "Orion");
+    let ctx = eframe::egui::Context::default();
+    app.filter = "keep-track-".into();
+    app.edit_one(0, &ctx);
+    assert_eq!(app.rows(), vec![0, 2]);
+    app.enabled[4] = true;
+    app.edits[4] = "Pop".into();
+    app.save_track(&ctx, Some(app.rows()[1]))?;
+    assert_eq!(read(&app.songs[0].path)?.tags[4], "Pop");
+    assert_eq!(app.edits[1], "Two");
+    assert!(!app.enabled[4]);
+    assert!(app.songs[1].tags[4].is_empty());
+    let p = app.songs[2].path.clone();
+    app.enabled[4] = true;
+    app.edits[4] = "Rock".into();
+    std::fs::write(&p, b"changed")?;
+    assert!(app.save_track(&ctx, Some(0)).is_err());
+    assert_eq!(app.browser.single, Some(p));
+    assert_eq!(app.edits[4], "Rock");
+    Ok(())
+}

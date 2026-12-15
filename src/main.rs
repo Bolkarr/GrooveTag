@@ -1,6 +1,7 @@
 mod browser;
 mod classic;
 mod editor;
+mod lyrics;
 use browser::*;
 mod library;
 mod online;
@@ -40,6 +41,10 @@ struct App {
     import_case: usize,
     import_spaces: bool,
     enabled: Slots<bool>,
+    mixed: Slots<bool>,
+    copied: bool,
+    loaded_rows: Vec<usize>,
+    loaded_checks: Slots<bool>,
     profile_name: String,
     step: usize,
     padding: usize,
@@ -92,6 +97,10 @@ impl App {
     fn reset(&mut self) {
         self.browser.single = None;
         self.edits = Default::default();
+        self.mixed = Default::default();
+        self.copied = false;
+        self.loaded_rows.clear();
+        self.loaded_checks = Default::default();
         self.enabled = Default::default();
         self.trim = false;
         self.swap = false;
@@ -541,6 +550,9 @@ impl eframe::App for App {
         let busy = self.pending.is_some();
         let modal = !self.jobs.is_empty() || self.undo_dialog || self.mask_dialog || self.extra;
         self.finish_scan(ctx);
+        if self.tab == 1 && self.jobs.is_empty() {
+            self.load_unchecked();
+        }
         let mut dropped = None;
         self.browser.prefs.size =
             ctx.input(|i| i.viewport().inner_rect.map(|r| [r.width(), r.height()]));
@@ -549,6 +561,7 @@ impl eframe::App for App {
             if ctx.input(|i| i.modifiers.ctrl) {
                 self.tab = 1;
                 self.browser.prefs.collapsed = false;
+                self.extra = self.songs.iter().any(|s| s.selected);
             } else if let Some(i) = self
                 .songs
                 .iter()
@@ -682,73 +695,85 @@ impl eframe::App for App {
             });
         self.dialogs(ctx);
         if !self.jobs.is_empty() {
-            eg::Modal::new(Id::new("review")).show(ctx, |ui| {
-                ui.set_width((ctx.screen_rect().width() * 0.76).min(950.));
-                ui.heading(format!("Review {} files", self.jobs.len()));
-                let visible = self.rows();
-                let hidden = self.songs.iter().filter(|s| s.selected).count()
-                    - visible.iter().filter(|&&i| self.songs[i].selected).count();
-                if hidden > 0 {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        format!("Warning • {hidden} checked tracks are hidden by filters."),
-                    );
-                }
-                if let Some(v) = &self.cover {
-                    ui.colored_label(
-                        accent(ui),
-                        if v.is_empty() {
-                            "Remove front cover"
-                        } else {
-                            "Embed new front cover"
-                        },
-                    );
-                }
-                ui.label("Originals will be copied to .groovetag-backups in the open folder.");
-                ScrollArea::vertical()
-                    .max_height(ctx.screen_rect().height() * 0.56)
-                    .show(ui, |ui| {
-                        for job in &self.jobs {
-                            ui.separator();
-                            ui.strong(job.song.path.display().to_string());
-                            if job.dest != job.song.path {
-                                ui.colored_label(accent(ui), format!("-> {}", job.dest.display()));
-                            }
-                            for n in 0..LABEL.len() {
-                                if job.tags[n] != job.song.tags[n] {
-                                    ui.label(format!(
-                                        "{}    {}   ->   {}",
-                                        LABEL[n], job.song.tags[n], job.tags[n]
-                                    ));
+            dialog(
+                ctx,
+                "review",
+                format!("Review {} files", self.jobs.len()),
+                |ui| {
+                    ui.set_width((ctx.screen_rect().width() * 0.76).min(950.));
+
+                    let visible = self.rows();
+                    let hidden = self.songs.iter().filter(|s| s.selected).count()
+                        - visible.iter().filter(|&&i| self.songs[i].selected).count();
+                    if hidden > 0 {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            format!("Warning • {hidden} checked tracks are hidden by filters."),
+                        );
+                    }
+                    if let Some(v) = &self.cover {
+                        ui.colored_label(
+                            accent(ui),
+                            if v.is_empty() {
+                                "Remove front cover"
+                            } else {
+                                "Embed new front cover"
+                            },
+                        );
+                    }
+                    ui.label("Originals will be copied to .groovetag-backups in the open folder.");
+                    ScrollArea::vertical()
+                        .max_height(ctx.screen_rect().height() * 0.56)
+                        .show(ui, |ui| {
+                            for job in &self.jobs {
+                                ui.separator();
+                                ui.strong(job.song.path.display().to_string());
+                                if job.dest != job.song.path {
+                                    ui.colored_label(
+                                        accent(ui),
+                                        format!("-> {}", job.dest.display()),
+                                    );
+                                }
+                                for n in 0..LABEL.len() {
+                                    if job.tags[n] != job.song.tags[n] {
+                                        ui.label(format!(
+                                            "{}    {}   ->   {}",
+                                            LABEL[n], job.song.tags[n], job.tags[n]
+                                        ));
+                                    }
                                 }
                             }
+                        });
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            self.jobs.clear()
+                        }
+                        if ui.button("Apply changes").clicked() {
+                            let r = self.save();
+                            self.handle(r)
                         }
                     });
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        self.jobs.clear()
-                    }
-                    if ui.button("Apply changes").clicked() {
-                        let r = self.save();
-                        self.handle(r)
-                    }
-                });
-            });
+                },
+            );
         }
         if self.undo_dialog {
-            eg::Modal::new(Id::new("restore")).show(ctx, |ui| {
-                ui.heading(format!("Restore {} original files?", self.undo.len()));
-                if let Some(first) = self.undo.first() {
-                    ui.label(format!("First original   {}", first.origin().display()));
-                }
-                if ui.button("Cancel").clicked() {
-                    self.undo_dialog = false
-                }
-                if ui.button("Restore").clicked() {
-                    let r = self.revert();
-                    self.handle(r)
-                }
-            });
+            dialog(
+                ctx,
+                "restore",
+                format!("Restore {} original files?", self.undo.len()),
+                |ui| {
+                    if let Some(first) = self.undo.first() {
+                        ui.label(format!("First original   {}", first.origin().display()));
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.undo_dialog = false
+                    }
+                    if ui.button("Restore").clicked() {
+                        let r = self.revert();
+                        self.handle(r)
+                    }
+                },
+            );
         }
     }
 }
@@ -822,4 +847,45 @@ fn main() -> eframe::Result {
             Ok(Box::new(a))
         }),
     )
+}
+
+// Preserve modal input blocking while letting each title bar move independently.
+fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&mut Ui)) {
+    let id = Id::new(name);
+    let key = id.with("position");
+    let mut offset = ctx.data(|d| d.get_temp::<Vec2>(key)).unwrap_or_default();
+    let area = eg::Modal::default_area(id)
+        .anchor(Align2::CENTER_CENTER, offset)
+        .constrain(true);
+    let response = eg::Modal::new(id).area(area).show(ctx, |ui| {
+        let (rect, handle) = ui.allocate_exact_size(
+            vec2(
+                match name {
+                    "full_editor" => (ctx.screen_rect().width() - 65.).min(956.),
+                    "mask_dialog" => 498.,
+                    "review" => (ctx.screen_rect().width() * 0.76).min(950.),
+                    _ => 320.,
+                },
+                25.,
+            ),
+            Sense::drag(),
+        );
+        ui.painter()
+            .rect_filled(rect, 2., Color32::from_rgb(39, 83, 130));
+        ui.painter().text(
+            rect.left_center() + vec2(8., 0.),
+            Align2::LEFT_CENTER,
+            title,
+            FontId::proportional(15.),
+            Color32::WHITE,
+        );
+        let drag = handle.on_hover_cursor(CursorIcon::Move);
+        if drag.dragged() {
+            offset += drag.drag_delta();
+            ctx.request_repaint();
+        }
+        contents(ui);
+    });
+    let bound = ((ctx.screen_rect().size() - response.response.rect.size()) * 0.5).max(Vec2::ZERO);
+    ctx.data_mut(|d| d.insert_temp(key, offset.clamp(-bound, bound)));
 }

@@ -26,7 +26,7 @@ pub enum Reply {
     Art(Vec<u8>),
 }
 
-fn fetch(url: &str, query: Option<&str>) -> Result<Vec<u8>> {
+pub(crate) fn fetch(url: &str, query: Option<&str>) -> Result<Vec<u8>> {
     if url.contains("musicbrainz.org") {
         thread::sleep(Duration::from_millis(1100));
     }
@@ -41,7 +41,7 @@ fn fetch(url: &str, query: Option<&str>) -> Result<Vec<u8>> {
         "--max-filesize",
         "12000000",
         "-A",
-        "GrooveTag/0.2 (Linux music library editor)",
+        "GrooveTag/0.5 (https://github.com/Bolkarr/GrooveTag)",
     ]);
     if url.contains("musicbrainz.org") {
         cmd.args(["--retry", "2", "--retry-delay", "2"]);

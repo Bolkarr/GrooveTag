@@ -103,7 +103,7 @@ impl Prefs {
         }
         p.hidden_cols[0] = false;
         for w in &mut p.widths {
-            *w = w.clamp(42., 700.)
+            *w = w.clamp(42., 100000.)
         }
         p
     }
@@ -185,6 +185,14 @@ fn value(s: &Song, k: usize, root: &Path) -> String {
             .to_string_lossy()
             .to_uppercase(),
         _ => s.tags[TAG[k]].clone(),
+    }
+}
+fn cell_text(s: &Song, k: usize, root: &Path) -> String {
+    let text = value(s, k, root).replace(['\n', '\r'], " ");
+    if k == 0 {
+        format!("♫  {text}")
+    } else {
+        text
     }
 }
 fn compare(a: &Song, b: &Song, k: usize) -> Order {
@@ -703,7 +711,7 @@ impl App {
                 }
                 ui.add(
                     DragValue::new(&mut p.widths[k])
-                        .range(42.0..=700.)
+                        .range(42.0..=100000.)
                         .suffix(" px"),
                 );
             });
@@ -804,16 +812,36 @@ impl App {
                     if head.clicked() {
                         sort = Some((k, ui.input(|i| i.modifiers.shift)))
                     }
-                    let (rect, drag) = ui.allocate_exact_size(vec2(6., 24.), Sense::drag());
+                    let (rect, drag) =
+                        ui.allocate_exact_size(vec2(6., 24.), Sense::click_and_drag());
                     ui.painter().vline(
                         rect.center().x,
                         rect.y_range(),
                         ui.visuals().widgets.noninteractive.bg_stroke,
                     );
-                    let drag = drag.on_hover_cursor(CursorIcon::ResizeHorizontal);
+                    let drag = drag
+                        .on_hover_cursor(CursorIcon::ResizeHorizontal)
+                        .on_hover_text("Click to fit this column • Drag to resize");
+                    if drag.clicked() {
+                        let measure = |text: String, style: TextStyle| {
+                            ui.painter()
+                                .layout_no_wrap(text, style.resolve(ui.style()), Color32::WHITE)
+                                .size()
+                                .x
+                        };
+                        let header = measure(format!("{} ^16", HEAD[k]), TextStyle::Button) + 18.;
+                        let widest = rows
+                            .iter()
+                            .map(|&i| {
+                                measure(cell_text(&self.songs[i], k, &self.root), TextStyle::Body)
+                                    + 10.
+                            })
+                            .fold(header.max(42.), f32::max);
+                        self.browser.prefs.widths[k] = widest.ceil().min(100000.);
+                    }
                     if drag.dragged() {
                         self.browser.prefs.widths[k] =
-                            (widths[k] + drag.drag_delta().x).clamp(42., 700.)
+                            (widths[k] + drag.drag_delta().x).clamp(42., 100000.)
                     }
                 }
             });
@@ -871,10 +899,7 @@ impl App {
                                     },
                                 );
                                 for &k in &cols {
-                                    let mut text = value(song, k, &self.root);
-                                    if k == 0 {
-                                        text = format!("♫  {text}")
-                                    }
+                                    let text = cell_text(song, k, &self.root);
                                     let (rect, response) = ui.allocate_exact_size(
                                         vec2(widths[k], height),
                                         Sense::click(),

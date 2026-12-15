@@ -44,7 +44,13 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 
 [Track progress in #3](https://github.com/Bolkarr/GrooveTag/issues/3)
 
-- [ ] Add separate focused-file and checked-file editors. Show the full path or selected count. Add Save, Cancel, Save and Previous, Save and Next, with boundary states and unsaved-change prompts.
+- [x] Gray out unchecked fields and show common or mixed values. Enable editing via the checkbox.
+- [x] Make Tag Editor, Mask Editor, review and restore dialogs movable within the main window.
+- [x] Click a header divider once to size the column to its left using all matching rows. Retain manual drag.
+- [x] Search LRCLIB for one song, compare recordings, stage plain lyrics and export karaoke timing as a matching LRC without overwriting existing files.
+- [ ] Add timed scrolling preview, offset adjustment and reviewed batch lyric lookup. Include LRC in sidecar rename planning.
+- [x] Support focused and checked editing, title and path, Apply, Cancel with discard confirmation, Save and Previous and Save and Next with boundary states.
+- [ ] Prompt before closing the application with unsaved edits.
 - [ ] Add a read-only audio inspector with duration, bitrate, VBR, channel mode, sample rate, encoder, codec, MPEG version/layer and available CRC, copyright, private and original flags. Distinguish unknown from false.
 - [ ] Give each batch field explicit keep, replace and clear behavior. Show shared and mixed values. Add Select All, Select None, Clear All, Clear Selected and Copy from Focused File.
 - [ ] Provide inline table editing, multiline comments, genre and track selectors, mood choices, an unrated option, star ratings and a compilation checkbox.

@@ -894,7 +894,7 @@ dependencies = [
 
 [[package]]
 name = "groovetag"
-version = "0.4.0-alpha.1"
+version = "0.5.0-alpha.1"
 dependencies = [
  "anyhow",
  "eframe",
