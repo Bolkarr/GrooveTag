@@ -1,6 +1,6 @@
 use super::*;
 
-const TOKENS: [(&str, &str); 17] = [
+const TOKENS: [(&str, &str); 18] = [
     ("%1", "Artist"),
     ("%2", "Title"),
     ("%3", "Album"),
@@ -18,6 +18,7 @@ const TOKENS: [(&str, &str); 17] = [
     ("%co", "Conductor"),
     ("%cp", "Composer"),
     ("%d", "Skip text"),
+    ("%f", "Format"),
 ];
 
 pub fn light() -> Visuals {
@@ -180,14 +181,15 @@ impl App {
             }
         });
     }
-    fn field(&mut self, ui: &mut Ui, i: usize, width: f32) {
+    pub fn field(&mut self, ui: &mut Ui, i: usize, width: f32) {
         ui.horizontal(|ui| {
             ui.allocate_ui_with_layout(
-                vec2(98., 20.),
+                vec2(if self.extra { 154. } else { 98. }, 20.),
                 Layout::left_to_right(Align::Center),
                 |ui| {
-                    ui.set_min_width(98.);
-                    ui.checkbox(&mut self.enabled[i], LABEL[i]);
+                    ui.set_min_width(if self.extra { 154. } else { 98. });
+                    ui.checkbox(&mut self.enabled[i], LABEL[i])
+                        .on_hover_text(IDS[i]);
                 },
             );
             let field = if i == 10 || i == 9 {
@@ -223,6 +225,23 @@ impl App {
                         ui.checkbox(&mut self.trim, "Trim all");
                         ui.checkbox(&mut self.swap, "Swap artist / title");
                     });
+                    if self.number {
+                        ui.horizontal(|ui| {
+                            ui.label("Step");
+                            ui.add(DragValue::new(&mut self.step).range(1..=999));
+                            ui.label("Digits");
+                            ui.add(DragValue::new(&mut self.padding).range(1..=3));
+                            ComboBox::from_id_salt("reset")
+                                .selected_text(["Continuous", "By folder", "By disc"][self.restart])
+                                .show_ui(ui, |ui| {
+                                    for (i, label) in
+                                        ["Continuous", "By folder", "By disc"].iter().enumerate()
+                                    {
+                                        ui.selectable_value(&mut self.restart, i, *label);
+                                    }
+                                });
+                        });
+                    }
                     ui.horizontal(|ui| {
                         let focused = self
                             .songs
@@ -233,7 +252,7 @@ impl App {
                             .clicked()
                         {
                             self.edits = focused.unwrap().tags.clone();
-                            self.enabled = [false; 13];
+                            self.enabled = Default::default();
                             self.browser.single = None;
                         }
                         if ui.button("Edit All Supported Tag Fields").clicked() {
@@ -265,7 +284,15 @@ impl App {
                         .width(23.)
                         .selected_text("")
                         .show_ui(ui, |ui| {
+                            for (name, p) in &self.browser.prefs.profiles[import as usize] {
+                                ui.selectable_value(&mut self.pattern, p.clone(), name);
+                            }
+                            for p in &self.browser.prefs.history[import as usize] {
+                                ui.selectable_value(&mut self.pattern, p.clone(), p);
+                            }
                             for p in [
+                                "%aa/%3/Disc %#/%6 - %2",
+                                "%3/%6 - %1 - %2",
                                 "%1 - %2",
                                 "%6 - %2",
                                 "%6 - %1 - %2",
@@ -358,6 +385,25 @@ impl App {
             eg::Modal::new(Id::new("mask_dialog")).show(ctx, |ui| {
                 ui.set_width(498.);
                 ui.heading("Mask Editor");
+                ui.horizontal(|ui| {
+                    ui.add(TextEdit::singleline(&mut self.profile_name).hint_text("Profile name"));
+                    let profiles = &mut self.browser.prefs.profiles[self.tab / 2];
+                    if ui
+                        .add_enabled(
+                            !self.profile_name.trim().is_empty(),
+                            Button::new("Save profile"),
+                        )
+                        .clicked()
+                    {
+                        profiles.insert(self.profile_name.clone(), self.mask_draft.clone());
+                    }
+                    if ui.button("Delete profile").clicked() {
+                        profiles.remove(&self.profile_name);
+                    }
+                });
+                if self.tab == 0 {
+                    ui.small("Fallback example   {albumartist|Various Artists}/%3/%6 - %2");
+                }
                 ui.add(TextEdit::singleline(&mut self.mask_draft).desired_width(486.));
                 ui.horizontal_wrapped(|ui| {
                     for (key, label) in TOKENS {
@@ -393,25 +439,7 @@ impl App {
             });
         }
         if self.extra {
-            eg::Modal::new(Id::new("full_editor")).show(ctx,|ui|{
- ui.set_width(678.);
- ui.heading(format!("Tag Editor  [{} files]",self.songs.iter().filter(|s|s.selected).count()));
- if let Some(path)=&self.browser.single{ui.label(path.display().to_string());}
- ui.label("Typing checks a field. Uncheck it to keep its original value. A checked blank removes it.");
- ui.separator();
- ui.columns(2,|c|{
- for i in [1,0,2,3,4,9,8]{self.field(&mut c[0],i,200.);}
- for i in [5,6,7,11,12,10]{self.field(&mut c[1],i,200.);}
- });
- ui.separator();
- ui.horizontal(|ui|{
- if ui.button("Select all populated").clicked(){self.enabled=std::array::from_fn(|i|!self.edits[i].is_empty())}
- if ui.button("Select none").clicked(){self.enabled=[false;13]}
- if ui.button("Clear checked").clicked(){for i in 0..13{if self.enabled[i]{self.edits[i].clear()}}}
- if ui.button("Back").clicked()||ui.input(|i|i.key_pressed(Key::Escape)){self.extra=false}
- if ui.button("Preview changes").clicked(){self.extra=false;self.review()}
- });
- });
+            self.tag_editor(ctx);
         }
     }
 }

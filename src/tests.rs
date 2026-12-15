@@ -259,6 +259,19 @@ fn checked_fields_and_masks() -> Result<()> {
     assert_eq!(parsed[0].tags[0], "Studio North");
     assert_eq!(parsed[0].tags[1], "Blue Waves");
     assert_eq!(parsed[0].tags[5], "7");
+    let song = &app.songs[0];
+    let mut tags = song.tags.clone();
+    assert!(mask(song, "%q - %1", &mut tags, false, 1).is_err());
+    assert!(mask(
+        song,
+        "%f/{albumartist|Various}/%6 - %1",
+        &mut tags,
+        false,
+        1
+    )?
+    .ends_with("flac/Various/07 - Keeps.flac"));
+    mask(song, "%d - %d - %2", &mut tags, true, 1)?;
+    assert_eq!(tags[1], "Blue_WAVES");
     app.tab = 1;
     app.edits[0] = "Do not apply".into();
     app.edits[8] = "Composer".into();
@@ -275,8 +288,157 @@ fn checked_fields_and_masks() -> Result<()> {
     app.pattern = "%co - %cp".into();
     app.songs[0].selected = true;
     assert!(app.plan()?[0].dest.ends_with("Conductor - Composer.flac"));
+    app.undo = serde_json::from_slice(&serde_json::to_vec(&app.undo)?)?;
     app.revert()?;
     wait_scan(&mut app);
     assert_eq!(app.songs[0].tags[4], "Jazz");
+    Ok(())
+}
+
+#[test]
+fn editor_roundtrip() -> Result<()> {
+    use id3::{TagLike, Version};
+    let dir = tempfile::tempdir()?;
+    let mut buf = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(41, 31).write_to(&mut buf, image::ImageFormat::Png)?;
+    for (name, v) in [
+        ("new.mp3", Version::Id3v24),
+        ("old.mp3", Version::Id3v23),
+        ("test.flac", Version::Id3v24),
+    ] {
+        let p = dir.path().join(name);
+        assert!(Command::new("ffmpeg")
+            .args([
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=duration=0.15"
+            ])
+            .arg(&p)
+            .status()?
+            .success());
+        if name == "old.mp3" {
+            let mut t = id3::Tag::new();
+            t.set_title("Keep");
+            t.add_frame(id3::frame::ExtendedText {
+                description: "UNKNOWN".into(),
+                value: "saved".into(),
+            });
+            t.write_to_path(&p, v)?;
+        }
+        if name == "new.mp3" {
+            id3::Tag::remove_from_path(&p)?;
+        }
+        let mut app = super::App {
+            root: dir.path().into(),
+            songs: vec![read(&p)?],
+            ..Default::default()
+        };
+        app.edit_one(0, &Default::default());
+        for i in 0..LABEL.len() {
+            app.enabled[i] = true;
+            app.edits[i] = match IDS[i] {
+                "TDRC" | "TDOR" | "TDRL" | "TDEN" | "TDTG" => "2025",
+                "TRCK" | "TPOS" | "TCMP" | ":PODCAST" => "1",
+                "TLAN" => "eng",
+                "POPM" | "TBPM" | "TDLY" | "TLEN" => "120",
+                "TMCL" | "TIPL" => "guitar=Zoë",
+                id if id.starts_with('W') => "https://example.org",
+                "USLT" => "First line\nDeuxième",
+                "TCON" => "Jazz",
+                _ => LABEL[i],
+            }
+            .to_string();
+        }
+        app.cover = Some(buf.get_ref().clone());
+        app.jobs = app.plan()?;
+        app.save()?;
+        wait_scan(&mut app);
+        assert_eq!(artwork(&p)?, *buf.get_ref());
+        assert!(app.texture.is_some());
+        if mp3(&p) {
+            let t = id3::Tag::read_from_path(&p)?;
+            assert_eq!(t.version(), v);
+            if v == Version::Id3v23 {
+                assert!(t
+                    .extended_texts()
+                    .any(|f| f.description == "UNKNOWN" && f.value == "saved"));
+            }
+        }
+        let song = read(&p)?;
+        let tags = song.tags.clone();
+        apply(
+            dir.path(),
+            &Job {
+                song,
+                tags,
+                dest: p.clone(),
+            },
+            Some(&[]),
+        )?;
+        assert!(!read(&p)?.art);
+    }
+    Ok(())
+}
+#[test]
+fn embed_album_and_restart_undo() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let mut buf = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(35, 30).write_to(&mut buf, image::ImageFormat::Jpeg)?;
+    let mut app = super::App {
+        root: root.into(),
+        tab: 1,
+        number: true,
+        start: 1,
+        step: 2,
+        padding: 3,
+        restart: 2,
+        ..Default::default()
+    };
+    for (i, disc) in [1, 1, 2].iter().enumerate() {
+        let p = root.join(format!("{i}.flac"));
+        assert!(Command::new("ffmpeg")
+            .args([
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=duration=0.15",
+                "-metadata",
+                &format!("disc={disc}")
+            ])
+            .arg(&p)
+            .status()?
+            .success());
+        let mut s = read(&p)?;
+        s.selected = true;
+        app.songs.push(s);
+    }
+    app.cover = Some(buf.get_ref().clone());
+    app.jobs = app.plan()?;
+    app.save()?;
+    wait_scan(&mut app);
+    for (i, track) in ["001", "003", "001"].iter().enumerate() {
+        let p = root.join(format!("{i}.flac"));
+        assert_eq!(artwork(&p)?, *buf.get_ref());
+        assert_eq!(read(&p)?.tags[5], *track);
+    }
+    app.tab = 0;
+    app.pattern = "Disc %#/%6 - %7".into();
+    for s in &mut app.songs {
+        s.selected = true;
+    }
+    app.jobs = app.plan()?;
+    app.save()?;
+    wait_scan(&mut app);
+    let records: Vec<Undo> = serde_json::from_slice(&serde_json::to_vec(&app.undo)?)?;
+    for u in records {
+        u.restore()?;
+    }
+    assert!((0..3).all(|n| root.join(format!("{n}.flac")).exists()));
     Ok(())
 }

@@ -1,6 +1,6 @@
-# GrooveTag 0.3.0 alpha 3
+# GrooveTag 0.4.0 alpha 1
 
-A Linux music tag editor written in Rust with egui and Lofty. GPL-3.0-or-later. Independent project inspired by Tag&Rename.
+A Linux music tag editor written in Rust with egui, Lofty and rust-id3. GPL-3.0-or-later. Independent project inspired by Tag&Rename.
 
 ![GrooveTag rename view](UI.png)
 
@@ -10,13 +10,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-0.3.0-alpha.3-x86_64.AppImage.sha256
-    chmod +x GrooveTag-0.3.0-alpha.3-x86_64.AppImage
-    ./GrooveTag-0.3.0-alpha.3-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-0.4.0-alpha.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-0.4.0-alpha.1-x86_64.AppImage
+    ./GrooveTag-0.4.0-alpha.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-0.3.0-alpha.3-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-0.4.0-alpha.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -24,11 +24,25 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v0.3.0-alpha.3
+    git switch --detach v0.4.0-alpha.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 
 To package a local build, install libxkbcommon-x11-0 and squashfs-tools with zstd support and run `packaging/appimage.sh` from the repository root. It checks the AppImage runtime against a pinned digest before packaging. If the upstream continuous asset changes, supply a matching local file via `APPIMAGE_RUNTIME` or review the upstream release and update the digest. The AppImage and checksum appear in `dist/`. The output inherits the build host’s glibc requirements.
+
+## File tag editor
+
+![Editor with embedded cover](Editor.png)
+
+Open one file with F5 or a double-click. For an album, check the tracks and use Ctrl+F4 → Edit All Supported Tag Fields. The General, Lyrics, Additional, More Additional and Sorting pages follow the reference layout. ID3v2.4 adds dates, credits, original recording data and web links. Hover over a field for its MP3 identifier. Only checked fields are written. Active numbering, trim and swap settings still apply.
+
+Drop a JPEG or PNG (up to 12 MB), enter an image path and press Add, or choose Folder art. Apply embeds the image in every checked track. Keep original cancels the queued cover change. Remove clears the front cover. Save to file exports to a new path. The file pane follows the focused track after saving.
+
+Apply skips the review dialog and still validates, backs up and checks each write. Hidden checked files require Preview changes. Back leaves edits staged. Reset edits discards them.
+
+New MP3 tags use [ID3v2.4](https://id3.org/id3v2.4.0-frames). Existing [v2.3](https://id3.org/id3v2.3.0) tags keep their version. Use four digits for v2.3 years. Some fields use named TXXX extensions, including podcast and video metadata. Other players may not recognize these. The Frames page lists all 83 v2.4 frame types and shows the actual MP3 frame IDs. Specialized data such as encryption, timing events and synchronized lyrics are read-only. Rating uses 0–255. Use 1 or 0 for compilation and podcast flags. Credits use `role=name` pairs separated by a semicolon and a space.
+
+All 73 editor fields have round-trip tests on generated MP3 and FLAC files. Other containers support subsets. Unsupported or unverifiable changes stop the batch. Numeric formats may normalize padding. Check your player with sample copies first.
 
 ## First album
 
@@ -41,10 +55,11 @@ Start with a copy of an album. Type or drop a folder, open a subfolder on the le
 
 * F4 renames selected files. Try `%1 - %2` or `%aa/%3/%6 - %2`. A single name stays beside the original. A multi-part mask creates folders relative to the open folder and moves selected files into them. Nonmusic files and old directories stay put. Extensions are automatic.
 * Ctrl+F4 edits tags. Typing checks a field. Unchecked fields keep their values. A checked blank removes a field. Trim all, Swap and Auto track are separate operations. Copy from Focused File loads values unchecked. Use Edit All Supported Tag Fields to choose which ones to apply. Auto numbering follows list order. Reset edits before switching from a single-track edit to a batch if you do not want to copy its values.
+* Mask Editor can save named profiles. The mask dropdown keeps separate rename and import histories. Try `%f/{albumartist|Various Artists}/%3/Disc %#/%6 - %2` for a format directory and fallback album artist. Auto track supports a starting number, increment, digit count and resets per folder or disc.
 * Shift+F4 reads the end of a path without the extension. Try `%1/%3/%6 - %2` for Artist/Album/02 - Title.flac. Choose unambiguous separators. Use Mask Editor to insert variables. Try `%d - %1 - %2` to skip a prefix, `%cp` for composer and `%co` for conductor. Filename, sequence, bitrate and duration are ignored on import.
 * F9 searches iTunes or MusicBrainz. Type artist and album or use selected tags, press Search, choose a release and click Get tags or Get cover independently. Sort by disc / track first if possible. The first selected row receives the first unskipped track. Review every title, especially where filename sorting puts 10 before 2. Excess selected files block the preview. Release-group artwork may differ from your pressing.
 * Drop a JPEG or PNG onto Folder art to preview it, then Save to create a new image file or Embed to queue it for checked tracks. Dropping an image elsewhere immediately queues it for embedding. Use Reset to discard it. Artwork tools also imports folder.jpg or exports to folder.jpg or folder.png without overwriting. A queued cover applies across tabs until reset. MP4 stores untyped artwork, so the first image is treated as the front cover.
-* Preview, Rename, Save Tags and Write Tags open a review showing each path and changed value. Apply changes writes verified copies. Undo restores the latest batch in this session, preserving backup files.
+* Preview, Rename, Save Tags and Write Tags open a review showing each path and changed value. Apply changes writes verified copies. Undo restores the latest batch even after a normal exit and restart. The settings file records paths and file stamps for the latest batch. Keep the backup files in place.
 
 ## Archive safety and limits
 

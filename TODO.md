@@ -25,16 +25,18 @@ Each section describes remaining work. Check a box after the change is merged an
 
 ## v0.4.0 — Rename and extract tags
 
+Alpha 1 also brings forward editor work from #3 and artwork work from #4. It adds left-aligned rows, a 73-field editor, an ID3 frame index, front cover editing and direct Apply. See [the editor guide](README.md#file-tag-editor). Remaining work includes more format mappings, advanced frame editing and selection navigation.
+
 [Track progress in #2](https://github.com/Bolkarr/GrooveTag/issues/2)
 
-- [ ] Add a visual mask builder with insertable tokens, separate rename and import histories, named profiles, and built-in standard, multi-disc and compilation examples.
-- [ ] Add conductor (%co), composer (%cp) and import skip (%d), including repeated skips. Reject unknown placeholders with an explanation.
-- [ ] Offer optional sections, fallbacks for missing values, disc folders and a format token. Preview the actual extension and explain missing tags before writing.
+- [x] Add a visual mask builder with insertable tokens, separate rename and import histories, named profiles, and built-in standard, multi-disc and compilation examples.
+- [x] Add conductor (%co), composer (%cp) and import skip (%d), including repeated skips. Reject unknown placeholders with an explanation.
+- [ ] Add optional sections to the existing fallback, disc folder and format masks. Preview the actual extension and explain missing tags before writing.
 - [ ] Add underscores to spaces on import, title and sentence case, language-aware exceptions and consistent case controls across editors.
-- [ ] Support track padding (1, 01, 001), configurable increments and starts, resets by folder or disc, and track/total formatting.
+- [ ] Add track/total formatting to the existing padding, increment, start and reset controls.
 - [ ] Add direct file/folder name editing and whole-folder renaming with an explicit policy for artwork, playlists and other sidecar files.
 - [ ] Show before/after paths and extracted values in a table. Mark unmatched inputs, duplicates, occupied paths and illegal names. Allow skipping failed rows and revalidate the remaining plan.
-- [ ] Persist undo records across restarts and prevent restoration over modified files.
+- [x] Persist undo records across normal restarts and prevent restoration over modified files.
 
 **Acceptance** Parse `99 - Artist - Title.flac` using `%d - %1 - %2` without changing the track tag. Preview a two-disc move, block an occupied destination and restore the originals after restart.
 

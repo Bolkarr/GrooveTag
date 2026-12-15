@@ -1,5 +1,6 @@
 mod browser;
 mod classic;
+mod editor;
 use browser::*;
 mod library;
 mod online;
@@ -38,10 +39,15 @@ struct App {
     case: usize,
     import_case: usize,
     import_spaces: bool,
-    enabled: [bool; 13],
+    enabled: Slots<bool>,
+    profile_name: String,
+    step: usize,
+    padding: usize,
+    restart: usize,
     mask_dialog: bool,
     mask_draft: String,
     extra: bool,
+    editor: editor::Editor,
     query: String,
     apple: bool,
     albums: Vec<Album>,
@@ -86,7 +92,7 @@ impl App {
     fn reset(&mut self) {
         self.browser.single = None;
         self.edits = Default::default();
-        self.enabled = [false; 13];
+        self.enabled = Default::default();
         self.trim = false;
         self.swap = false;
         self.number = false;
@@ -152,6 +158,7 @@ impl App {
                 "Single-track values loaded. Reset edits before editing a different selection."
             );
         }
+        let mut counters = std::collections::HashMap::new();
         for (n, s) in self.songs.iter().filter(|s| s.selected).enumerate() {
             let mut tags = s.tags.clone();
             let mut dest = s.path.clone();
@@ -180,12 +187,19 @@ impl App {
                         } else if self.enabled[i] {
                             tags[i] = v.clone()
                         }
-                        if self.trim {
+                        if self.trim && i < 13 && i != 10 {
                             tags[i] = tags[i].trim().into()
                         }
                     }
                     if self.number {
-                        tags[5] = (self.start + n).to_string()
+                        let group = match self.restart {
+                            1 => s.path.parent().map(PathBuf::from).unwrap_or_default(),
+                            2 => PathBuf::from(&tags[6]),
+                            _ => PathBuf::new(),
+                        };
+                        let next = counters.entry(group).or_insert(self.start);
+                        tags[5] = format!("{:0width$}", *next, width = self.padding.max(1));
+                        *next += self.step.max(1);
                     }
                 }
                 2 => {
@@ -231,6 +245,12 @@ impl App {
     fn save(&mut self) -> Result<()> {
         let jobs = std::mem::take(&mut self.jobs);
         validate(&self.root, &jobs)?;
+        if matches!(self.tab, 0 | 2) {
+            let history = &mut self.browser.prefs.history[self.tab / 2];
+            history.retain(|m| m != &self.pattern);
+            history.insert(0, self.pattern.clone());
+            history.truncate(10);
+        }
         self.undo.clear();
         for j in &jobs {
             match apply(&self.root, j, self.cover.as_deref()) {
@@ -510,6 +530,7 @@ impl App {
 }
 impl eframe::App for App {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.browser.prefs.undo = std::mem::take(&mut self.undo);
         if let Err(e) = self.browser.prefs.save() {
             eprintln!("Saving settings failed: {e}")
         }
@@ -717,6 +738,9 @@ impl eframe::App for App {
         if self.undo_dialog {
             eg::Modal::new(Id::new("restore")).show(ctx, |ui| {
                 ui.heading(format!("Restore {} original files?", self.undo.len()));
+                if let Some(first) = self.undo.first() {
+                    ui.label(format!("First original   {}", first.origin().display()));
+                }
                 if ui.button("Cancel").clicked() {
                     self.undo_dialog = false
                 }
@@ -733,7 +757,7 @@ fn main() -> eframe::Result {
         println!("GrooveTag {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    let prefs = Prefs::read();
+    let mut prefs = Prefs::read();
     let mut viewport = ViewportBuilder::default()
         .with_inner_size(prefs.size.unwrap_or([1340., 790.]))
         .with_min_inner_size([1000., 610.]);
@@ -765,6 +789,8 @@ fn main() -> eframe::Result {
             cc.egui_ctx.set_style(style);
             let mut a = App {
                 pattern: "%1 - %2".into(),
+                step: 1,
+                padding: 1,
                 start: 1,
                 apple: true,
                 ..Default::default()
@@ -773,6 +799,7 @@ fn main() -> eframe::Result {
             if prefs.light {
                 cc.egui_ctx.set_visuals(classic::light())
             }
+            a.undo = std::mem::take(&mut prefs.undo);
             a.browser.prefs = prefs;
             let p = std::env::args_os()
                 .nth(1)

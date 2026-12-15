@@ -16,37 +16,8 @@ use std::{
 };
 use ItemKey::*;
 
-pub const LABEL: [&str; 13] = [
-    "Artist",
-    "Title",
-    "Album",
-    "Year",
-    "Genre",
-    "Track",
-    "Disc",
-    "Album artist",
-    "Composer",
-    "Comment",
-    "Lyrics",
-    "BPM",
-    "Conductor",
-];
-const KEYS: [ItemKey; 13] = [
-    TrackArtist,
-    TrackTitle,
-    AlbumTitle,
-    RecordingDate,
-    Genre,
-    TrackNumber,
-    DiscNumber,
-    AlbumArtist,
-    Composer,
-    Comment,
-    Lyrics,
-    Bpm,
-    Conductor,
-];
-pub type Fields = [String; 13];
+mod metadata;
+pub use metadata::*;
 #[derive(Clone, Debug)]
 pub struct Song {
     pub path: PathBuf,
@@ -63,7 +34,9 @@ pub struct Job {
     pub dest: PathBuf,
     pub tags: Fields,
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Undo {
+    backup_stamp: [u64; 4],
     original: PathBuf,
     backup: PathBuf,
     dest: PathBuf,
@@ -105,11 +78,7 @@ pub fn read(p: &Path) -> Result<Song> {
     let version = stamp(p)?;
     let f = lofty::read_from_path(p)?;
     let tag = f.primary_tag().or_else(|| f.first_tag());
-    let tags = std::array::from_fn(|i| {
-        tag.and_then(|t| t.get_string(KEYS[i]))
-            .unwrap_or("")
-            .to_string()
-    });
+    let tags = read_fields(p, tag)?;
     Ok(Song {
         path: p.into(),
         tags,
@@ -188,7 +157,7 @@ pub fn mask(
     index: usize,
 ) -> Result<PathBuf> {
     let pattern = pattern.replace('\\', "/");
-    let re = Regex::new(r"%(?:aa|co|cp|[0-9#btd])|\{[^}]+\}")?;
+    let re = Regex::new(r"%(?:aa|co|cp|[0-9#btdf]|[A-Za-z]+)|\{[^}]+\}")?;
     let mut keys = vec![];
     let mut output = String::new();
     let mut last = 0;
@@ -200,7 +169,16 @@ pub fn mask(
             output += literal
         }
         last = token.end();
-        let key = match token.as_str() {
+        let token_text = token.as_str().trim_matches(['{', '}']);
+        let (name, fallback) = token_text
+            .split_once('|')
+            .map_or((token_text, None), |(n, v)| (n, Some(v)));
+        ensure!(
+            !import || fallback.is_none(),
+            "Fallbacks are for renaming only"
+        );
+        let key = match name {
+            "%f" => 108,
             "%1" => 0,
             "%2" => 1,
             "%3" => 2,
@@ -211,18 +189,18 @@ pub fn mask(
             "%aa" => 7,
             "%9" => 9,
             "%b" => 11,
-            "%0" => 14,
-            "%t" => 15,
+            "%0" => 104,
+            "%t" => 105,
             "%co" => 12,
             "%cp" => 8,
-            "%d" if import => 17,
+            "%d" if import => 107,
             "%d" => bail!("%d is for importing filenames"),
-            "%7" => 16,
-            "%8" => 13,
+            "%7" => 106,
+            "%8" => 103,
             s => LABEL
                 .iter()
-                .position(|name| name.to_lowercase().replace(' ', "") == s.trim_matches(['{', '}']))
-                .context("Unknown field")?,
+                .position(|name| name.to_lowercase().replace(' ', "") == s)
+                .with_context(|| format!("Unknown mask field {}", token.as_str()))?,
         };
         if import {
             ensure!(
@@ -236,23 +214,27 @@ pub fn mask(
             };
         } else {
             let value = match key {
-                14 => song.bitrate.to_string(),
-                15 => format!("{}-{:02}", song.secs / 60, song.secs % 60),
-                16 => song
+                108 => song
+                    .path
+                    .extension()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                i if i < LABEL.len() && fields[i].is_empty() => fallback
+                    .with_context(|| format!("Missing {}", LABEL[i]))?
+                    .to_owned(),
+                104 => song.bitrate.to_string(),
+                105 => format!("{}-{:02}", song.secs / 60, song.secs % 60),
+                106 => song
                     .path
                     .file_stem()
                     .unwrap()
                     .to_string_lossy()
                     .into_owned(),
-                13 => format!("{index:02}"),
+                103 => format!("{index:02}"),
                 5 | 6 => format!("{:0>2}", fields[key].split('/').next().unwrap_or("")),
                 _ => fields[key].clone(),
             };
-            ensure!(
-                key >= LABEL.len() || !fields[key].is_empty(),
-                "Missing {}",
-                LABEL[key]
-            );
             output += &value.replace(['/', '\\', '\n', '\r'], "_");
         }
         keys.push(key);
@@ -333,54 +315,68 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
     if j.tags != j.song.tags || cover.is_some() {
         let f = lofty::read_from_path(&stage)?;
         let kind = f.primary_tag_type();
-        let mut tag = f
-            .primary_tag()
-            .cloned()
-            .or_else(|| f.first_tag().cloned())
-            .unwrap_or_else(|| Tag::new(kind));
-        if tag.tag_type() != kind {
-            tag.re_map(kind);
-        }
-        for (i, key) in KEYS.iter().enumerate() {
-            if j.tags[i] == j.song.tags[i] {
-                continue;
-            }
-            tag.remove_key(*key);
-            if !j.tags[i].is_empty() {
-                ensure!(
-                    tag.insert_text(*key, j.tags[i].clone()),
-                    "Unsupported field: {}",
-                    LABEL[i]
-                )
-            }
-        }
-        if let Some(bytes) = cover {
-            let mp4 = kind == TagType::Mp4Ilst;
-            if mp4 {
-                if bytes.is_empty() && !tag.pictures().is_empty() {
-                    tag.remove_picture(0);
-                }
-            } else {
-                tag.remove_picture_type(PictureType::CoverFront);
-            }
-            if !bytes.is_empty() {
-                let mut picture = Picture::from_reader(&mut Cursor::new(bytes))?;
-                picture.set_pic_type(PictureType::CoverFront);
-                if mp4 {
-                    tag.set_picture(0, picture)
-                } else {
-                    tag.push_picture(picture)
-                }
-            }
-        }
-        if kind == TagType::Ape {
-            let mut native = ApeTag::from(tag);
-            if cover == Some(&[]) {
-                native.remove(FRONT)
-            }
-            native.save_to_path(&stage, WriteOptions::default())?;
+        if mp3(&stage) {
+            write_mp3(&stage, j, cover)?;
         } else {
-            tag.save_to_path(&stage, WriteOptions::default())?;
+            let mut tag = f
+                .primary_tag()
+                .cloned()
+                .or_else(|| f.first_tag().cloned())
+                .unwrap_or_else(|| Tag::new(kind));
+            if tag.tag_type() != kind {
+                tag.re_map(kind);
+            }
+            for i in 0..LABEL.len() {
+                if j.tags[i] == j.song.tags[i] {
+                    continue;
+                }
+                if kind == TagType::VorbisComments {
+                    continue;
+                }
+                let key =
+                    field_key(i).with_context(|| format!("Unsupported field: {}", LABEL[i]))?;
+                tag.remove_key(key);
+                if IDS[i] == "TSSE" {
+                    tag.remove_key(EncoderSoftware);
+                }
+                if !j.tags[i].is_empty() {
+                    ensure!(
+                        tag.insert_text(key, j.tags[i].clone()),
+                        "Unsupported field: {}",
+                        LABEL[i]
+                    )
+                }
+            }
+            if let Some(bytes) = cover {
+                let mp4 = kind == TagType::Mp4Ilst;
+                if mp4 {
+                    if bytes.is_empty() && !tag.pictures().is_empty() {
+                        tag.remove_picture(0);
+                    }
+                } else {
+                    tag.remove_picture_type(PictureType::CoverFront);
+                }
+                if !bytes.is_empty() {
+                    let mut picture = Picture::from_reader(&mut Cursor::new(bytes))?;
+                    picture.set_pic_type(PictureType::CoverFront);
+                    if mp4 {
+                        tag.set_picture(0, picture)
+                    } else {
+                        tag.push_picture(picture)
+                    }
+                }
+            }
+            if kind == TagType::VorbisComments {
+                write_vorbis(&stage, j, tag)?;
+            } else if kind == TagType::Ape {
+                let mut native = ApeTag::from(tag);
+                if cover == Some(&[]) {
+                    native.remove(FRONT)
+                }
+                native.save_to_path(&stage, WriteOptions::default())?;
+            } else {
+                tag.save_to_path(&stage, WriteOptions::default())?;
+            }
         }
         let saved = read(&stage)?;
         for i in 0..LABEL.len() {
@@ -424,15 +420,23 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
     Ok(Undo {
         original: src.clone(),
         dest: j.dest.clone(),
+        backup_stamp: stamp(&backup)?,
         backup,
         version: stamp(&j.dest)?,
     })
 }
 impl Undo {
+    pub fn origin(&self) -> &Path {
+        &self.original
+    }
     pub fn restore(&self) -> Result<()> {
         ensure!(
             stamp(&self.dest)? == self.version,
             "Output changed since saving"
+        );
+        ensure!(
+            stamp(&self.backup)? == self.backup_stamp,
+            "Original backup changed since saving"
         );
         let tmp = tempfile::tempdir_in(self.original.parent().unwrap())?;
         let path = tmp.path().join("restore");

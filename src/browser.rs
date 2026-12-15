@@ -35,6 +35,9 @@ const TAG: [usize; 16] = [0, 0, 2, 1, 3, 4, 5, 0, 0, 0, 6, 7, 8, 9, 0, 0];
 #[derive(Deserialize, Serialize)]
 #[serde(default)]
 pub struct Prefs {
+    pub undo: Vec<Undo>,
+    pub profiles: [std::collections::BTreeMap<String, String>; 2],
+    pub history: [Vec<String>; 2],
     pub last: PathBuf,
     pub recent: Vec<PathBuf>,
     pub favorites: Vec<PathBuf>,
@@ -54,6 +57,9 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            undo: vec![],
+            profiles: Default::default(),
+            history: Default::default(),
             last: PathBuf::new(),
             recent: vec![],
             favorites: vec![],
@@ -283,7 +289,18 @@ impl App {
                 } else {
                     None
                 };
+                let previous = self.browser.focus.clone();
                 self.install(w.root.clone(), songs, skipped);
+                if last.is_some() {
+                    if let Some(i) = self
+                        .songs
+                        .iter()
+                        .position(|s| Some(&s.path) == previous.as_ref())
+                    {
+                        self.browser.focus = previous;
+                        self.inspect(i, ctx);
+                    }
+                }
                 if let Some(msg) = last {
                     self.status = msg
                 }
@@ -858,16 +875,19 @@ impl App {
                                     if k == 0 {
                                         text = format!("♫  {text}")
                                     }
-                                    let cell = ui
-                                        .add_sized(
-                                            [widths[k], height],
-                                            Label::new(&text)
-                                                .truncate()
-                                                .halign(Align::Min)
-                                                .selectable(false)
-                                                .sense(Sense::click()),
-                                        )
-                                        .on_hover_text(&text);
+                                    let (rect, response) = ui.allocate_exact_size(
+                                        vec2(widths[k], height),
+                                        Sense::click(),
+                                    );
+                                    let painter = ui.painter_at(rect);
+                                    painter.text(
+                                        pos2(rect.left() + 3., rect.center().y),
+                                        Align2::LEFT_CENTER,
+                                        &text,
+                                        TextStyle::Body.resolve(ui.style()),
+                                        ui.visuals().text_color(),
+                                    );
+                                    let cell = response.on_hover_text(&text);
                                     if cell.double_clicked() {
                                         edit = Some(i)
                                     } else if cell.clicked() {
