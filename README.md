@@ -1,4 +1,4 @@
-# GrooveTag 0.3.0 alpha 2
+# GrooveTag 0.3.0 alpha 3
 
 A Linux music tag editor written in Rust with egui and Lofty. GPL-3.0-or-later. Independent project inspired by Tag&Rename.
 
@@ -10,13 +10,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-0.3.0-alpha.2-x86_64.AppImage.sha256
-    chmod +x GrooveTag-0.3.0-alpha.2-x86_64.AppImage
-    ./GrooveTag-0.3.0-alpha.2-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-0.3.0-alpha.3-x86_64.AppImage.sha256
+    chmod +x GrooveTag-0.3.0-alpha.3-x86_64.AppImage
+    ./GrooveTag-0.3.0-alpha.3-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-0.3.0-alpha.2-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-0.3.0-alpha.3-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -24,11 +24,11 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v0.3.0-alpha.2
+    git switch --detach v0.3.0-alpha.3
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 
-To package a local build, install squashfs-tools with zstd support and run `packaging/appimage.sh` from the repository root. It checks the AppImage runtime against a pinned digest before packaging. If the upstream continuous asset changes, supply a matching local file via `APPIMAGE_RUNTIME` or review the upstream release and update the digest. The AppImage and checksum appear in `dist/`. The output inherits the build host’s glibc requirements.
+To package a local build, install libxkbcommon-x11-0 and squashfs-tools with zstd support and run `packaging/appimage.sh` from the repository root. It checks the AppImage runtime against a pinned digest before packaging. If the upstream continuous asset changes, supply a matching local file via `APPIMAGE_RUNTIME` or review the upstream release and update the digest. The AppImage and checksum appear in `dist/`. The output inherits the build host’s glibc requirements.
 
 ## First album
 

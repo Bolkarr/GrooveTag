@@ -13,7 +13,16 @@ dir="$tmp/GrooveTag.AppDir"
 mkdir -p "$dir/usr/bin" "$dir/usr/share/applications" "$dir/usr/share/icons/hicolor/scalable/apps" "$dir/usr/share/doc/groovetag"
 install -m755 "$binary" "$dir/usr/bin/groovetag"
 strip "$dir/usr/bin/groovetag"
-ln -s usr/bin/groovetag "$dir/AppRun"
+install -m755 packaging/AppRun "$dir/AppRun"
+# winit loads these libraries dynamically. A minimal X11 desktop can lack them.
+deps=${KEYBOARD_ROOT:-/}
+mkdir -p "$dir/usr/lib"
+for lib in libxkbcommon-x11.so.0 libxkbcommon.so.0 libxcb-xkb.so.1; do
+    install -m644 "$deps/usr/lib/x86_64-linux-gnu/$lib" "$dir/usr/lib/$lib"
+done
+for package in libxkbcommon-x11-0 libxkbcommon0 libxcb-xkb1; do
+    install -Dm644 "$deps/usr/share/doc/$package/copyright" "$dir/usr/share/doc/$package/copyright"
+done
 install -m644 packaging/groovetag.desktop "$dir/"
 install -m644 packaging/groovetag.svg "$dir/"
 ln -s groovetag.svg "$dir/.DirIcon"

@@ -28,6 +28,6 @@ Contributions are licensed under GPL-3.0-or-later, the same terms as GrooveTag.
 
 ## AppImage releases
 
-Create a draft release matching the Cargo version, for example `v0.3.0-alpha.2`, then push that version tag at the reviewed commit. The Release AppImage workflow builds an optimized Linux executable and checks that the packaged window opens under Xvfb. A separate job attaches the AppImage and checksum to the draft. Compare the logged SHA-256 with the uploaded asset before publishing.
+Create a draft release matching the Cargo version, for example `v0.3.0-alpha.3`, then push that version tag at the reviewed commit. The Release AppImage workflow builds an optimized Linux executable and checks that the packaged window opens under Xvfb. A separate job attaches the AppImage and checksum to the draft. Compare the logged SHA-256 with the uploaded asset before publishing.
 
 For the older glibc target, install ziglang 0.13.0 in a Python virtual environment on x86-64 Debian or Ubuntu. Run `cargo rustc --locked --release -- -C linker="$PWD/packaging/link-linux.sh"` and then `packaging/appimage.sh`. The latter requires squashfs-tools with zstd support and curl.

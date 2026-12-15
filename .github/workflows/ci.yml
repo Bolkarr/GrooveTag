@@ -19,7 +19,7 @@ jobs:
       - name: Install audio tools and development libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y squashfs-tools ffmpeg libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
+          sudo apt-get install -y squashfs-tools libxkbcommon-x11-0 ffmpeg libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
       - name: Set up stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt
       - run: cargo +stable fmt --check
