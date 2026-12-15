@@ -1,0 +1,67 @@
+name: Release AppImage
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check release version
+        run: |
+          version=$(awk -F'"' '/^version *=/ {print $2; exit}' Cargo.toml)
+          test "v$version" = "$GITHUB_REF_NAME"
+      - name: Install build and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools xvfb xauth xdotool libgl1-mesa-dri libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
+          python3 -m pip install ziglang==0.13.0
+          rustup toolchain install stable --profile minimal
+      - name: Build optimized executable and package AppImage
+        run: |
+          cargo +stable rustc --locked --release -- -C linker="$PWD/packaging/link-linux.sh"
+          packaging/appimage.sh
+          cd dist
+          sha256sum -c *.sha256
+          sha256sum *.AppImage *.sha256
+      - name: Open packaged desktop window in a virtual display
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          mkdir -p "$RUNNER_TEMP/Music"
+          xvfb-run -a bash -ec '
+            dist/*.AppImage --appimage-extract-and-run "$RUNNER_TEMP/Music" &
+            pid=$!
+            timeout 45 xdotool search --sync --onlyvisible --name "GrooveTag.*Music"
+            kill "$pid" || true
+          '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Linux-release
+          path: dist/GrooveTag-*.AppImage*
+          if-no-files-found: error
+          retention-days: 14
+
+  attach:
+    needs: package
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Linux-release
+      - name: Attach verified files to draft for manual publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c *.sha256
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft -q .isDraft)" = true
+          gh release upload "$GITHUB_REF_NAME" *.AppImage *.sha256
