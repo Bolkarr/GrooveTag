@@ -49,6 +49,8 @@ Install FFmpeg with libspeex for local tests. The second command also queries li
 
 ## Development priorities
 
+See the [roadmap and feature inventory](ROADMAP.md), [milestone checklist](TODO.md) and [GitHub milestones](https://github.com/Bolkarr/GrooveTag/milestones).
+
 - Keep large library scans responsive and cancellable.
 - Improve track matching for multi-disc albums and partial selections.
 - Expand format tests and investigate safe WMA support.
