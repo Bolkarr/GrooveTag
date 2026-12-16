@@ -143,3 +143,7 @@ This candidate adds pre-write storage estimates, cancellation and recovery regre
 ## v1.0.0-rc.2
 
 AppImage startup updates and conversion of checked lossless tracks are available. An initial manual installation is required. Future work includes independent release signatures, more source codecs and configurable metadata mapping.
+
+## v1.0.0-rc.3
+
+Mandatory conversion verification now includes a second MP3 encode, selected tag and cover checks, installed-file verification and optional report export. See the [comparison and proposed priorities](FEATURE-REVIEW.md) for future milestones.

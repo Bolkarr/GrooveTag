@@ -58,3 +58,11 @@ FFprobe checks the actual codec. FLAC, ALAC, APE and selected integer PCM source
 Starting with RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
 
 A verified update replaces the executable under the same filename. Restart when ready. The filename may still show the old version, so check Help for the version running. The old executable is saved beside it with its version and a .bak suffix. To roll back, disable automatic updates, exit normally, and launch the backup. Keep the executable in a writable folder. Never start an untrusted download.
+
+## Conversion verification
+
+Every conversion must pass verification. There is no bypass. MP3 takes longer because GrooveTag repeats the encode at the chosen preset and compares the encoded audio payloads by SHA-256. It also decodes the file and checks sample rate, channel count and duration. The MP3 is still lossy. Lossless output must reproduce every decoded integer sample at the original sample rate and channel count.
+
+For all presets, GrooveTag checks artist, album and title when present in the source container tags. It verifies the first embedded image when copied. WAV omits artwork. Additional metadata and extra images may be lost. Retain the originals.
+
+Use Save verification report before closing the window or starting another conversion. The report is written in the open library folder. It contains paths, verified presets, original and output SHA-256 values and any failures. Keep it private if paths or track names are sensitive. A later tag edit changes the whole-file checksum.

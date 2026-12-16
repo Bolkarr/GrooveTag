@@ -1,4 +1,4 @@
-# GrooveTag 1.0.0 RC 2
+# GrooveTag 1.0.0 RC 3
 
 [Offline manual, shortcuts and migration guide](GUIDE.md) · Also available under Help → Offline user guide.
 
@@ -14,13 +14,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-1.0.0-rc.2-x86_64.AppImage.sha256
-    chmod +x GrooveTag-1.0.0-rc.2-x86_64.AppImage
-    ./GrooveTag-1.0.0-rc.2-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-1.0.0-rc.3-x86_64.AppImage.sha256
+    chmod +x GrooveTag-1.0.0-rc.3-x86_64.AppImage
+    ./GrooveTag-1.0.0-rc.3-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-1.0.0-rc.2-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-1.0.0-rc.3-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -28,7 +28,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v1.0.0-rc.2
+    git switch --detach v1.0.0-rc.3
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 
@@ -152,14 +152,16 @@ Run the playlist test with TEST_FFPLAY=1 and SDL_AUDIODRIVER=dummy to exercise a
 
 ## 1.0 release candidate
 
-The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-1.0.0-rc.2-x86_64.deb or sudo dnf install ./GrooveTag-1.0.0-rc.2-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
+The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-1.0.0-rc.3-x86_64.deb or sudo dnf install ./GrooveTag-1.0.0-rc.3-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
 
 The native package smoke test uses isolated package roots without dependency resolution. Clean desktop distribution testing and Flatpak remain open. The new free-space check estimates backups, temporary files and growth before a batch and again before each write. Other processes, quotas, filesystem overhead and unusually large metadata can still exhaust storage. The estimate does not reserve space.
 
 To repeat the generated scan and restore test run GROOVETAG_SCAN_COUNT=10000 cargo test --locked release_scan_and_restart -- --nocapture. The benchmark covers scanning short FLAC fixtures and excludes rendering, network requests and fixture creation.
 
-## RC 2 updates and conversion
+## Updates and conversion
 
-Download RC 2 manually once to enable AppImage self-updates. Help provides startup and manual controls. The updater checks the public GitHub releases API over HTTPS, filters by semantic version and release channel, and verifies the x86_64 AppImage against GitHub’s SHA-256 asset digest before replacing it atomically. This trusts the GitHub repository and release infrastructure. There is no independent signing key. No music paths or tags are sent by the updater. Read-only, symlinked and multiply linked AppImages cannot be replaced automatically.
+Download RC 3 manually if using RC 1 or earlier to enable AppImage self-updates. Help provides startup and manual controls. The updater checks the public GitHub releases API over HTTPS, filters by semantic version and release channel, and verifies the x86_64 AppImage against GitHub’s SHA-256 asset digest before replacing it atomically. This trusts the GitHub repository and release infrastructure. There is no independent signing key. No music paths or tags are sent by the updater. Read-only, symlinked and multiply linked AppImages cannot be replaced automatically.
 
-Tools → Convert lossless files uses FFmpeg and FFprobe. Choose MP3 CBR 320, 256 or 192 kbps, MP3 V0 or V2, FLAC, ALAC or WAV. Lossless output requires matching decoded PCM hashes, channel count and sample rate. MP3 is decoded and checked for duration and channel count. The converter hashes the source before and after conversion and publishes new files without overwriting existing ones. Output storage must support hard links. See [the guide](GUIDE.md) for limits and recovery instructions.
+Tools → Convert lossless files uses FFmpeg and FFprobe. Choose MP3 CBR 320, 256 or 192 kbps, MP3 V0 or V2, FLAC, ALAC or WAV. Lossless output requires matching decoded PCM hashes, channel count and sample rate. MP3 must match a fresh encode at the selected preset by audio packet SHA-256, pass full decoding and match expected duration, sample rate and channel count. Save verification report exports the results. The converter hashes the source before and after conversion and publishes new files without overwriting existing ones. Output storage must support hard links. See [the guide](GUIDE.md) for limits and recovery instructions.
+
+See the [feature comparison and ranked proposals](FEATURE-REVIEW.md) for the next milestones.

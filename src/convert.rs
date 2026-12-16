@@ -63,6 +63,8 @@ struct Stream {
     rate: u64,
     channels: u64,
     art: bool,
+    tags: serde_json::Value,
+    declared_samples: Option<u64>,
 }
 fn probe(path: &Path) -> Result<Stream> {
     let out = Command::new("ffprobe")
@@ -72,6 +74,7 @@ fn probe(path: &Path) -> Result<Stream> {
             "-protocol_whitelist",
             "file",
             "-show_streams",
+            "-show_format",
             "-of",
             "json",
             "-i",
@@ -102,6 +105,14 @@ fn probe(path: &Path) -> Result<Stream> {
             .parse()?,
         channels: a["channels"].as_u64().context("Missing channels")?,
         art: streams.len() > 1,
+        tags: data["format"]["tags"].clone(),
+        declared_samples: if a["codec_name"] == "flac"
+            && a["time_base"] == format!("1/{}", a["sample_rate"].as_str().unwrap_or_default())
+        {
+            a["duration_ts"].as_u64().filter(|n| *n > 0)
+        } else {
+            None
+        },
     })
 }
 fn ffmpeg(path: &Path) -> Command {
@@ -111,6 +122,8 @@ fn ffmpeg(path: &Path) -> Command {
         "-v",
         "error",
         "-xerror",
+        "-err_detect",
+        "explode",
         "-protocol_whitelist",
         "file",
         "-i",
@@ -121,7 +134,9 @@ fn ffmpeg(path: &Path) -> Command {
 }
 fn pcm(path: &Path) -> Result<(u64, Vec<u8>)> {
     use sha2::{Digest, Sha256};
+    let errors = tempfile::tempfile()?;
     let mut child = ffmpeg(path)
+        .stderr(errors.try_clone()?)
         .args(["-c:a", "pcm_s32le", "-f", "s32le", "pipe:1"])
         .stdout(Stdio::piped())
         .spawn()?;
@@ -129,10 +144,99 @@ fn pcm(path: &Path) -> Result<(u64, Vec<u8>)> {
     let bytes = std::io::copy(&mut child.stdout.take().unwrap(), &mut h);
     let success = child.wait()?.success();
     let bytes = bytes?;
-    ensure!(success && bytes > 0, "Audio decoding failed");
+    ensure!(
+        success && bytes > 0 && errors.metadata()?.len() == 0,
+        "Audio decoding failed"
+    );
     Ok((bytes, h.finalize().to_vec()))
 }
-fn convert(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool) -> Result<()> {
+
+fn mp3_rate(rate: u64) -> u64 {
+    if matches!(rate, 48000 | 96000 | 192000) {
+        48000
+    } else {
+        44100
+    }
+}
+// Hash packet payloads only. ID3, padding and the seek header belong to the container.
+fn packets(path: &Path, reference: Option<(&Preset, u64)>, picture: bool) -> Result<String> {
+    let mut cmd = if picture {
+        let mut cmd = Command::new("ffmpeg");
+        cmd.args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-xerror",
+            "-protocol_whitelist",
+            "file",
+            "-i",
+        ])
+        .arg(path)
+        .args(["-map", "0:v:0", "-frames:v", "1", "-c:v", "copy"]);
+        cmd
+    } else {
+        ffmpeg(path)
+    };
+    if let Some((preset, rate)) = reference {
+        cmd.args(preset.3).arg("-ar").arg(rate.to_string());
+    } else if !picture {
+        cmd.args(["-c:a", "copy"]);
+    }
+    let result = cmd
+        .args(["-f", "hash", "-hash", "sha256", "pipe:1"])
+        .output()?;
+    ensure!(
+        result.status.success() && result.stderr.is_empty(),
+        "Packet verification failed"
+    );
+    let text = String::from_utf8(result.stdout)?;
+    let hash = text
+        .trim()
+        .strip_prefix("SHA256=")
+        .context("Missing packet checksum")?;
+    ensure!(
+        hash.len() == 64
+            && hash.bytes().all(|b| b.is_ascii_hexdigit())
+            && hash != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "Empty or invalid packet checksum"
+    );
+    Ok(hash.to_owned())
+}
+fn field<'a>(tags: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    tags.as_object()?
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(key))?
+        .1
+        .as_str()
+        .filter(|v| !v.is_empty())
+}
+fn publish(stage: &Path, dest: &Path, expected: [u8; 32]) -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let dir = fs::File::open(dest.parent().context("Missing destination folder")?)?;
+    let id = stage.symlink_metadata()?;
+    fs::hard_link(stage, dest).context("Cannot publish output without overwriting")?;
+    let check = (|| -> Result<()> {
+        dir.sync_all()?;
+        ensure!(
+            digest(dest)? == expected,
+            "Installed copy checksum mismatch"
+        );
+        Ok(())
+    })();
+    if let Err(error) = check {
+        let current = dest.symlink_metadata()?;
+        ensure!(
+            current.ino() == id.ino() && current.dev() == id.dev(),
+            "Output was replaced externally during verification — inspect {}",
+            dest.display()
+        );
+        fs::remove_file(dest).context("Could not remove unverified output")?;
+        dir.sync_all()?;
+        return Err(error);
+    }
+    Ok(())
+}
+fn convert(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool) -> Result<String> {
     ensure!(!dest.try_exists()?, "Destination exists");
     let before = digest(src)?;
     let input = probe(src)?;
@@ -182,11 +286,7 @@ fn convert(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool) -> Result<()>
             "-id3v2_version",
             "3",
             "-ar",
-            if matches!(input.rate, 48000 | 96000 | 192000) {
-                "48000"
-            } else {
-                "44100"
-            },
+            &mp3_rate(input.rate).to_string(),
         ]);
     }
     let out = cmd.arg("-n").arg(&stage).output()?;
@@ -198,14 +298,44 @@ fn convert(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool) -> Result<()>
             .take(300)
             .collect::<String>()
     );
-    let output = probe(&stage)?;
+    ensure!(!stop.load(Ordering::Acquire), "Cancelled");
+    let hash = library::integrity::synced(&stage)?;
+    verify(src, &stage, p, &input)?;
+    ensure!(digest(src)? == before, "Source changed");
+    ensure!(!stop.load(Ordering::Acquire), "Cancelled");
+    publish(&stage, dest, hash)?;
+    let hex = |data: [u8; 32]| data.iter().map(|v| format!("{v:02x}")).collect::<String>();
+    Ok(format!(
+        "Source SHA-256 {}\nOutput SHA-256 {}",
+        hex(before),
+        hex(hash)
+    ))
+}
+fn verify(src: &Path, stage: &Path, p: &Preset, input: &Stream) -> Result<()> {
+    let mp3 = p.2 == "mp3";
+    let copy_art = input.art && p.1 != "wav";
+    let output = probe(stage)?;
     ensure!(
         output.codec == p.2 && input.channels == output.channels && (!copy_art || output.art),
         "Output stream or artwork mismatch"
     );
     let original = pcm(src)?;
-    let encoded = pcm(&stage)?;
+    let encoded = pcm(stage)?;
+    for (info, bytes) in [(input, original.0), (&output, encoded.0)] {
+        if let Some(n) = info.declared_samples {
+            ensure!(
+                n as u128 * info.channels as u128 * 4 == bytes as u128,
+                "FLAC sample count differs from header"
+            );
+        }
+    }
     if mp3 {
+        let rate = mp3_rate(input.rate);
+        ensure!(output.rate == rate, "MP3 sample rate mismatch");
+        ensure!(
+            packets(src, Some((p, rate)), false)? == packets(stage, None, false)?,
+            "MP3 audio differs from a fresh encode at the selected preset"
+        );
         let seconds = |bytes: u64, s: &Stream| bytes as f64 / (4 * s.channels * s.rate) as f64;
         ensure!(
             (seconds(original.0, &input) - seconds(encoded.0, &output)).abs() < 0.05,
@@ -217,12 +347,21 @@ fn convert(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool) -> Result<()>
             "Lossless sample comparison failed • output discarded"
         );
     }
-    ensure!(digest(src)? == before, "Source changed");
-    let hash = library::integrity::synced(&stage)?;
-    ensure!(!stop.load(Ordering::Acquire), "Cancelled");
-    fs::hard_link(&stage, dest).context("Cannot publish output without overwriting")?;
-    fs::File::open(dir)?.sync_all()?;
-    ensure!(digest(dest)? == hash, "Installed copy checksum mismatch");
+
+    if copy_art {
+        ensure!(
+            packets(src, None, true)? == packets(stage, None, true)?,
+            "Embedded picture differs from source"
+        );
+    }
+    for key in ["artist", "album", "title"] {
+        if let Some(v) = field(&input.tags, key) {
+            ensure!(
+                field(&output.tags, key) == Some(v),
+                "Could not verify {key}"
+            );
+        }
+    }
     Ok(())
 }
 #[derive(Default)]
@@ -233,6 +372,7 @@ pub struct Converter {
     pending: Option<Receiver<String>>,
     stop: Arc<AtomicBool>,
     log: Vec<String>,
+    report: String,
 }
 fn plan(root: &Path, files: &[Song], path: &str, p: &Preset) -> Result<Vec<(PathBuf, PathBuf)>> {
     let base = root.join(path);
@@ -300,6 +440,11 @@ impl App {
             let preset = &PRESETS[c.format];
             ui.label(if preset.1=="mp3"{"Lossy • Mono or stereo, 44.1 or 48 kHz. Compatible tags and first embedded image copied."}else{"Decoded samples must match exactly. Tags depend on format. WAV omits artwork."});
             ui.label("Subfolders are preserved. Existing files are never overwritten.");
+            ui.label(if preset.2 == "mp3" {
+                "Required verification • Full decode and second MP3 encode for comparison"
+            } else {
+                "Required verification • Exact decoded audio comparison"
+            });
             if !busy && c.log.is_empty() {
                 match plan(&self.root, &self.songs, &c.path, preset) {
                     Ok(jobs) => {
@@ -324,6 +469,7 @@ impl App {
                             .clicked()
                         {
                             c.log.clear();
+                            c.report.clear();
                             let (tx, rx) = channel();
                             c.pending = Some(rx);
                             c.stop = Arc::default();
@@ -338,9 +484,13 @@ impl App {
                                     let _ =
                                         tx.send(format!("{}/{} • {}", i + 1, total, src.display()));
                                     match convert(&src, &dest, preset, &stop) {
-                                        Ok(()) => {
+                                        Ok(checksums) => {
                                             done += 1;
-                                            let _ = tx.send(format!("Verified {}", dest.display()));
+                                            let _ = tx.send(format!(
+                                                "Verified • {} • {}\n{checksums}",
+                                                preset.0,
+                                                dest.display()
+                                            ));
                                         }
                                         Err(e) => {
                                             let _ = tx.send(format!("Skipped • {e:#}"));
@@ -366,14 +516,32 @@ impl App {
                 });
             } else {
                 ui.horizontal(|ui| {
+                    if !c.log.is_empty() && ui.button("Save verification report").clicked() {
+                        let path = self.root.join(format!(
+                            "GrooveTag-verification-{}.txt",
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .unwrap_or_default()
+                                .as_millis()
+                        ));
+                        c.report = match archive::export(&path, c.log.join("\n").as_bytes()) {
+                            Ok(()) => format!("Saved {}", path.display()),
+                            Err(e) => format!("Report failed • {e}"),
+                        };
+                    }
                     if !c.log.is_empty() && ui.button("New conversion").clicked() {
+                        c.report.clear();
                         c.log.clear();
                     }
                     if ui.button("Close").clicked() {
                         c.open = false;
+                        c.report.clear();
                         c.log.clear();
                     }
                 });
+            }
+            if !c.report.is_empty() {
+                ui.label(&c.report);
             }
             ScrollArea::vertical()
                 .id_salt("conversion-log")
@@ -481,4 +649,59 @@ mod tests {
         assert!(plan(root, &[song.clone(), song], "out", &PRESETS[0]).is_err());
         Ok(())
     }
+}
+
+#[test]
+fn reject_wrong_audio_preset_and_truncation() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let make = |hz| -> Result<PathBuf> {
+        let src = root.join(format!("{hz}.flac"));
+        ensure!(
+            Command::new("ffmpeg")
+                .args([
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    &format!("sine=frequency={hz}:duration=1.5:sample_rate=48000")
+                ])
+                .arg(&src)
+                .status()?
+                .success(),
+            "fixture"
+        );
+        Ok(src)
+    };
+    let a = make(440)?;
+    let b = make(880)?;
+    let stop = AtomicBool::new(false);
+    let dest = root.join("v0.mp3");
+    convert(&a, &dest, &PRESETS[1], &stop)?;
+    for (src, preset) in [(&b, 1), (&a, 0)] {
+        let error = verify(src, &dest, &PRESETS[preset], &probe(src)?).unwrap_err();
+        ensure!(error.to_string().contains("fresh encode"), "{error}");
+    }
+    assert!(verify(&a, &b, &PRESETS[5], &probe(&a)?).is_err());
+    let size = dest.metadata()?.len();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&dest)?
+        .set_len(size / 2)?;
+    assert!(verify(&a, &dest, &PRESETS[1], &probe(&a)?).is_err());
+    Ok(())
+}
+#[test]
+fn failed_publication_removes_only_new_output() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let src = dir.path().join("stage");
+    let dest = dir.path().join("dest");
+    fs::write(&src, b"invalid")?;
+    assert!(publish(&src, &dest, [0; 32]).is_err());
+    assert!(!dest.exists());
+    fs::write(&dest, b"existing")?;
+    assert!(publish(&src, &dest, [0; 32]).is_err());
+    assert_eq!(fs::read(dest)?, b"existing");
+    Ok(())
 }

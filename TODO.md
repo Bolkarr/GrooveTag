@@ -155,3 +155,12 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 - [x] Batch conversion from approved lossless sources, including MP3 320 and V0, with original and output verification.
 - [ ] Add release signing independent of the hosting provider.
 - [ ] Test more lossless formats and detect hybrid WavPack before allowing WavPack inputs.
+
+## Conversion and archive priorities
+
+- [x] Compare MP3 packet hashes with a second encode, verify selected metadata and artwork, and export verification reports.
+- [ ] Add a trusted checksum baseline and periodic, read-only integrity scans.
+- [ ] Compare duplicate recordings across lossless and lossy formats without automatic deletion.
+- [ ] Add portable conversion profiles with relative playlists and incremental export.
+
+See [the feature review](FEATURE-REVIEW.md) for further proposals and acceptance criteria.
