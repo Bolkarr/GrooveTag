@@ -1,10 +1,12 @@
 mod archive;
 mod browser;
 mod classic;
+mod convert;
 mod editor;
 mod lyrics;
 mod matching;
 mod media;
+mod updater;
 mod web;
 use browser::*;
 mod library;
@@ -26,6 +28,8 @@ const BLUE: Color32 = Color32::from_rgb(33, 53, 72);
 
 #[derive(Default)]
 struct App {
+    updater: updater::Updater,
+    converter: convert::Converter,
     guide: bool,
     player: media::Player,
     archive: archive::Archive,
@@ -638,11 +642,13 @@ impl eframe::App for App {
     }
     fn update(&mut self, ctx: &eg::Context, _: &mut eframe::Frame) {
         self.poll_batch();
+        self.updater.poll(ctx);
         self.player.poll(ctx);
         let busy = self.web.is_some() || self.compare_art;
         let modal = self.writing.is_some()
             || self.archive.open
             || self.guide
+            || self.converter.open
             || self.player.open
             || !self.jobs.is_empty()
             || self.undo_dialog
@@ -726,7 +732,12 @@ impl eframe::App for App {
         }
         self.browser.folder_drop = None;
         TopBottomPanel::bottom("status").show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| self.status_bar(ui));
+            ui.horizontal_wrapped(|ui| {
+                if self.updater.installed {
+                    ui.strong(&self.updater.status);
+                }
+                self.status_bar(ui)
+            });
         });
         TopBottomPanel::top("tools").show(ctx, |ui| {
             ui.add_enabled_ui(!modal && !busy, |ui| {
@@ -800,6 +811,7 @@ impl eframe::App for App {
         self.compare_window(ctx);
         self.archive_dialog(ctx);
         self.media_dialog(ctx);
+        self.conversion_dialog(ctx);
         if self.guide {
             dialog(ctx, "guide", "GrooveTag user guide".into(), |ui| {
                 ui.set_width(720.);
@@ -952,6 +964,9 @@ fn main() -> eframe::Result {
             }
             a.undo = std::mem::take(&mut prefs.undo);
             a.browser.prefs = prefs;
+            if a.browser.prefs.auto_update {
+                a.updater.start();
+            }
             let p = std::env::args_os()
                 .nth(1)
                 .map(PathBuf::from)
@@ -991,6 +1006,7 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
                     "progress" => 490.,
                     "mask_dialog" => 498.,
                     "match" => (ctx.screen_rect().width() - 70.).min(930.),
+                    "convert" => 760.,
                     "guide" => 720.,
                     "media" => 770.,
                     "archive" => 730.,

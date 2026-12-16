@@ -1,4 +1,4 @@
-mod integrity;
+pub(crate) mod integrity;
 mod space;
 use anyhow::{bail, ensure, Context, Result};
 use lofty::tag::TagType;

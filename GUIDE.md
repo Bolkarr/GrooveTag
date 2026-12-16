@@ -44,3 +44,17 @@ From 0.9, close the old app normally. Copy the settings file under ~/.config/gro
 From Tag&Rename, recreate saved masks with Linux / separators. Check the preview and test one album before changing a library. Playlists with Windows drive paths need local paths first. Existing ID3v2.3 and v2.4 tags keep their version on ordinary edits. Conversion can discard unsupported frames.
 
 To uninstall an AppImage, close it and remove the executable. For installed packages use your package manager. Retain settings and backups until all pending changes are verified.
+
+## Convert lossless files
+
+Check tracks and choose Tools → Convert lossless files. Choose an output folder and preset. Converted is relative to the library folder. The preview preserves subfolders. Choose a separate destination for each preset. Existing files and conflicting output names block the batch.
+
+Use MP3 320 kbps for a fixed rate or V0 for high-quality variable bitrate. V2, 256 and 192 kbps are smaller alternatives. MP3 supports mono and stereo here. High sample rates are converted to 44.1 or 48 kHz. FLAC, Apple Lossless and 24-bit WAV must reproduce the exact decoded integer samples. WAV omits artwork. Other formats attempt to copy compatible tags and the first embedded picture. Keep your originals, including any additional pictures and custom fields.
+
+FFprobe checks the actual codec. FLAC, ALAC, APE and selected integer PCM sources are eligible. Mixed selections skip unsupported files. A lossless container cannot reveal whether its audio was previously compressed with a lossy codec. FFmpeg must include libmp3lame for MP3. Cancel allows the current verification to finish and keeps earlier completed outputs.
+
+## Automatic updates
+
+Starting with RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
+
+A verified update replaces the executable under the same filename. Restart when ready. The filename may still show the old version, so check Help for the version running. The old executable is saved beside it with its version and a .bak suffix. To roll back, disable automatic updates, exit normally, and launch the backup. Keep the executable in a writable folder. Never start an untrusted download.

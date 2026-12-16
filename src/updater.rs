@@ -1,0 +1,264 @@
+use super::*;
+use library::integrity::digest;
+use semver::Version;
+use std::{
+    io::Read,
+    os::unix::fs::{MetadataExt, PermissionsExt},
+    process::Command,
+};
+
+const API: &str = "https://api.github.com/repos/Bolkarr/GrooveTag/releases?per_page=30";
+#[derive(Default)]
+pub struct Updater {
+    pending: Option<Receiver<Result<Option<Version>>>>,
+    pub status: String,
+    pub installed: bool,
+}
+fn image() -> Option<PathBuf> {
+    let p = PathBuf::from(std::env::var_os("GROOVETAG_IMAGE")?);
+    (p.is_absolute() && std::env::var_os("APPIMAGE").as_deref() == Some(p.as_os_str())).then_some(p)
+}
+fn curl() -> Command {
+    let mut c = Command::new("curl");
+    c.args([
+        "-q",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "-fsSL",
+        "--max-redirs",
+        "5",
+        "--connect-timeout",
+        "8",
+        "--max-time",
+        "120",
+        "--user-agent",
+        concat!("GrooveTag/", env!("CARGO_PKG_VERSION")),
+    ]);
+    c
+}
+fn candidate<'a>(
+    list: &'a serde_json::Value,
+    current: &Version,
+) -> Result<Option<(Version, &'a str)>> {
+    let releases = list.as_array().context("Invalid GitHub response")?;
+    Ok(releases
+        .iter()
+        .filter_map(|r| {
+            if r["draft"] != false {
+                return None;
+            }
+            let v = Version::parse(r["tag_name"].as_str()?.strip_prefix('v')?).ok()?;
+            if v.cmp_precedence(current).is_le()
+                || (current.pre.starts_with("rc.")
+                    && !v.pre.is_empty()
+                    && !v.pre.starts_with("rc."))
+                || (current.pre.is_empty() && (r["prerelease"] != false || !v.pre.is_empty()))
+            {
+                return None;
+            }
+            let name = format!("GrooveTag-{v}-x86_64.AppImage");
+            let asset = r["assets"].as_array()?.iter().find(|a| a["name"] == name)?;
+            Some((v, asset["digest"].as_str()?.strip_prefix("sha256:")?))
+        })
+        .max_by(|a, b| a.0.cmp_precedence(&b.0)))
+}
+fn header(path: &Path) -> Result<()> {
+    let mut b = [0; 11];
+    fs::File::open(path)?.read_exact(&mut b)?;
+    ensure!(
+        &b[..4] == b"\x7fELF" && &b[8..] == b"AI\x02",
+        "Expected a type 2 AppImage"
+    );
+    Ok(())
+}
+fn install(
+    path: &Path,
+    tmp: tempfile::NamedTempFile,
+    expected: &str,
+    original: [u8; 32],
+) -> Result<()> {
+    let dir = path.parent().context("Missing AppImage directory")?;
+    let meta = path.symlink_metadata()?;
+    ensure!(
+        meta.is_file() && meta.nlink() == 1,
+        "Linked AppImages cannot auto-update"
+    );
+    header(path)?;
+    header(tmp.path())?;
+    ensure!(
+        digest(tmp.path())?
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+            == expected,
+        "Update checksum mismatch"
+    );
+    tmp.as_file()
+        .set_permissions(fs::Permissions::from_mode(meta.mode() & 0o777))?;
+    tmp.as_file().sync_all()?;
+    let mut backup = tempfile::NamedTempFile::new_in(dir)?;
+    std::io::copy(&mut fs::File::open(path)?, backup.as_file_mut())?;
+    backup
+        .as_file()
+        .set_permissions(fs::Permissions::from_mode(meta.mode() & 0o777))?;
+    backup.as_file().sync_all()?;
+    ensure!(
+        digest(backup.path())? == original,
+        "Current AppImage changed"
+    );
+    let mut previous = path.as_os_str().to_owned();
+    previous.push(format!(".{}.bak", env!("CARGO_PKG_VERSION")));
+    let previous = PathBuf::from(previous);
+    if previous.try_exists()? {
+        ensure!(
+            previous.symlink_metadata()?.is_file() && digest(&previous)? == original,
+            "Different rollback copy already exists"
+        );
+    } else {
+        backup.persist_noclobber(&previous)?;
+    }
+    let folder = fs::File::open(dir)?;
+    folder.sync_all()?;
+    ensure!(
+        path.symlink_metadata()?.ino() == meta.ino() && digest(path)? == original,
+        "AppImage changed during download"
+    );
+    tmp.persist(path)?;
+    folder.sync_all()?;
+    Ok(())
+}
+#[cfg(test)]
+use sha2::Digest;
+fn check(path: &Path) -> Result<Option<Version>> {
+    let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
+    check_version(path, current)
+}
+fn check_version(path: &Path, current: Version) -> Result<Option<Version>> {
+    let original = digest(path)?;
+    let resp = curl().args(["--max-filesize", "4194304", API]).output()?;
+    ensure!(resp.status.success(), "GitHub unavailable");
+    let list = serde_json::from_slice(&resp.stdout)?;
+    let Some((version, hash)) = candidate(&list, &current)? else {
+        return Ok(None);
+    };
+    let url=format!("https://github.com/Bolkarr/GrooveTag/releases/download/v{version}/GrooveTag-{version}-x86_64.AppImage");
+    let file = tempfile::NamedTempFile::new_in(path.parent().context("Invalid path")?)?;
+    ensure!(
+        curl()
+            .args(["--max-filesize", "268435456", "-o"])
+            .arg(file.path())
+            .arg(url)
+            .status()?
+            .success(),
+        "Update download failed"
+    );
+    install(path, file, hash, original)?;
+    Ok(Some(version))
+}
+impl Updater {
+    pub fn start(&mut self) {
+        let Some(path) = image() else { return };
+        if self.pending.is_some() || self.installed {
+            return;
+        }
+        self.status = "Checking GitHub…".into();
+        let (tx, rx) = channel();
+        self.pending = Some(rx);
+        std::thread::spawn(move || {
+            let _ = tx.send(check(&path));
+        });
+    }
+    pub fn poll(&mut self, ctx: &eg::Context) {
+        let Some(rx) = &self.pending else { return };
+        self.status = match rx.try_recv() {
+            Ok(Ok(Some(v))) => {
+                self.installed = true;
+                format!("Updated to {v} • Restart when ready")
+            }
+            Ok(Ok(None)) => "No newer compatible release".into(),
+            Ok(Err(e)) => format!("Update unavailable • {e}"),
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint_after(std::time::Duration::from_millis(400));
+                return;
+            }
+            Err(_) => "Update check stopped".into(),
+        };
+        self.pending = None;
+    }
+    pub fn menu(&mut self, ui: &mut Ui, auto: &mut bool) {
+        if image().is_some() {
+            ui.checkbox(auto, "Automatically update AppImage on startup");
+            if ui
+                .add_enabled(
+                    self.pending.is_none() && !self.installed,
+                    Button::new("Check and install update"),
+                )
+                .clicked()
+            {
+                self.start();
+            }
+            ui.label(&self.status);
+        } else {
+            ui.label("Use your package manager or source checkout for updates.");
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn channels() -> Result<()> {
+        let list = serde_json::json!([{"tag_name":"v1.1.0-rc.2","draft":false,"prerelease":true,"assets":[{"name":"GrooveTag-1.1.0-rc.2-x86_64.AppImage","digest":"sha256:test"}]}]);
+        assert!(candidate(&list, &Version::parse("1.0.0")?)?.is_none());
+        assert!(candidate(&list, &Version::parse("1.1.0-rc.1")?)?.is_some());
+        assert!(candidate(&list, &Version::parse("1.1.0-rc.3")?)?.is_none());
+        Ok(())
+    }
+    #[test]
+    fn verified_replacement() -> Result<()> {
+        let d = tempfile::tempdir()?;
+        let p = d.path().join("test.AppImage");
+        let old = b"\x7fELF0000AI\x02old";
+        let new = b"\x7fELF0000AI\x02new";
+        fs::write(&p, old)?;
+        for bad in [true, false] {
+            let f = tempfile::NamedTempFile::new_in(d.path())?;
+            fs::write(f.path(), new)?;
+            let hash = format!("{:x}", sha2::Sha256::digest(new));
+            let r = install(&p, f, if bad { "bad" } else { &hash }, digest(&p)?);
+            if bad {
+                assert!(r.is_err());
+                assert_eq!(fs::read(&p)?, old);
+            } else {
+                r?;
+                assert_eq!(fs::read(&p)?, new);
+                assert_eq!(
+                    fs::read(
+                        d.path()
+                            .join(format!("test.AppImage.{}.bak", env!("CARGO_PKG_VERSION")))
+                    )?,
+                    old
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+#[test]
+#[ignore]
+fn live_appimage_upgrade() -> Result<()> {
+    let Some(src) = std::env::var_os("GROOVETAG_OLD_TEST_IMAGE") else {
+        return Ok(());
+    };
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("Test.AppImage");
+    fs::copy(src, &path)?;
+    let version = check_version(&path, Version::parse("0.9.0-alpha.1")?)?
+        .context("No compatible download")?;
+    eprintln!("Installed verified {version} in temporary directory");
+    assert_eq!(check_version(&path, version)?, None);
+    Ok(())
+}

@@ -35,6 +35,7 @@ const TAG: [usize; 16] = [0, 0, 2, 1, 3, 4, 5, 0, 0, 0, 6, 7, 8, 9, 0, 0];
 #[derive(Deserialize, Serialize)]
 #[serde(default)]
 pub struct Prefs {
+    pub auto_update: bool,
     pub undo: Vec<Undo>,
     pub profiles: [std::collections::BTreeMap<String, String>; 2],
     pub history: [Vec<String>; 2],
@@ -58,6 +59,7 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             undo: vec![],
+            auto_update: true,
             profiles: Default::default(),
             history: Default::default(),
             last: PathBuf::new(),
@@ -1082,6 +1084,10 @@ impl App {
                 ui.label("Right-click a track to move it.");
             });
             ui.menu_button("Tools", |ui| {
+                if ui.button("Convert lossless files…").clicked() {
+                    self.converter.open = true;
+                    ui.close_menu();
+                }
                 if ui.button("Format inspector and ID3…").clicked() {
                     self.player.open = true;
                     ui.close_menu();
@@ -1125,6 +1131,8 @@ impl App {
                 }
             });
             ui.menu_button("Help", |ui| {
+                self.updater.menu(ui, &mut self.browser.prefs.auto_update);
+                ui.separator();
                 ui.strong(concat!("GrooveTag ", env!("CARGO_PKG_VERSION")));
                 if ui.button("Offline user guide").clicked() {
                     self.guide = true;

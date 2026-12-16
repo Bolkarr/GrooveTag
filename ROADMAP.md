@@ -139,3 +139,7 @@ Playback, playlist remapping and ID3 inspection are available. See README for th
 ## v1.0.0-rc.1
 
 This candidate adds pre-write storage estimates, cancellation and recovery regressions, an offline guide and native packaging. Stable release remains pending clean desktop testing and the outstanding distribution work in TODO.md.
+
+## v1.0.0-rc.2
+
+AppImage startup updates and conversion of checked lossless tracks are available. An initial manual installation is required. Future work includes independent release signatures, more source codecs and configurable metadata mapping.

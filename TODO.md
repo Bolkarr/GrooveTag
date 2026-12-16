@@ -148,3 +148,10 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 - [ ] Design a command-line interface with dry runs, user scripts and a documented plugin interface.
 
 **Acceptance** Identify an untagged test recording with consent, review alternatives, then reproduce the proposed edit with a command-line dry run.
+
+## 1.0 RC 2 additions
+
+- [x] AppImage startup update check, background download, SHA-256 verification, rollback copy and manual controls.
+- [x] Batch conversion from approved lossless sources, including MP3 320 and V0, with original and output verification.
+- [ ] Add release signing independent of the hosting provider.
+- [ ] Test more lossless formats and detect hybrid WavPack before allowing WavPack inputs.
