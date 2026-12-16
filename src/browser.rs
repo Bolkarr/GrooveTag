@@ -1075,6 +1075,10 @@ impl App {
                 ui.label("Right-click a track to move it.");
             });
             ui.menu_button("Tools", |ui| {
+                if ui.button("Archive tools…").clicked() {
+                    self.archive.open = true;
+                    ui.close_menu();
+                }
                 for (i, label) in [
                     "Rename    F4",
                     "Multi-file    Ctrl+F4",

@@ -1,3 +1,4 @@
+mod archive;
 mod browser;
 mod classic;
 mod editor;
@@ -24,6 +25,7 @@ const BLUE: Color32 = Color32::from_rgb(33, 53, 72);
 
 #[derive(Default)]
 struct App {
+    archive: archive::Archive,
     root: PathBuf,
     address: String,
     recursive: bool,
@@ -238,6 +240,7 @@ impl App {
     fn save(&mut self) -> Result<()> {
         let jobs = std::mem::take(&mut self.jobs);
         validate(&self.root, &jobs)?;
+        archive::journal(&self.root, &jobs, self.cover.is_some())?;
         if matches!(self.tab, 0 | 2) {
             let history = &mut self.browser.prefs.history[self.tab / 2];
             history.retain(|m| m != &self.pattern);
@@ -632,6 +635,7 @@ impl eframe::App for App {
         self.poll_batch();
         let busy = self.web.is_some() || self.compare_art;
         let modal = self.writing.is_some()
+            || self.archive.open
             || !self.jobs.is_empty()
             || self.undo_dialog
             || self.mapping.open
@@ -786,6 +790,7 @@ impl eframe::App for App {
         self.mapping_dialog(ctx);
         self.web_window(ctx);
         self.compare_window(ctx);
+        self.archive_dialog(ctx);
         if !self.jobs.is_empty() {
             dialog(
                 ctx,

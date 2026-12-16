@@ -1,6 +1,6 @@
 [package]
 name="groovetag"
-version="0.7.0-alpha.1"
+version="0.8.0-alpha.1"
 edition="2021"
 license="GPL-3.0-or-later"
 
@@ -16,3 +16,4 @@ regex="1"
 tempfile="3"
 eframe={version="0.31",default-features=false,features=["default_fonts","glow","x11","wayland"]}
 image={version="0.25",default-features=false,features=["jpeg","png"]}
+csv="1"

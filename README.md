@@ -1,4 +1,4 @@
-# GrooveTag 0.7.0 alpha 1
+# GrooveTag 0.8.0 alpha 1
 
 A Linux music tag editor written in Rust with egui, Lofty and rust-id3. GPL-3.0-or-later. Independent project inspired by Tag&Rename.
 
@@ -12,13 +12,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-0.7.0-alpha.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-0.7.0-alpha.1-x86_64.AppImage
-    ./GrooveTag-0.7.0-alpha.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-0.8.0-alpha.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-0.8.0-alpha.1-x86_64.AppImage
+    ./GrooveTag-0.8.0-alpha.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-0.7.0-alpha.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-0.8.0-alpha.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -26,7 +26,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v0.7.0-alpha.1
+    git switch --detach v0.8.0-alpha.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 
@@ -112,3 +112,11 @@ See [Contributing](CONTRIBUTING.md) for the project layout and test process. Use
 ## License
 
 GrooveTag is free software under the [GNU General Public License](LICENSE), version 3 or any later version. Album artwork and catalog data remain subject to their respective terms.
+
+## Archive tools (0.8)
+
+Check the tracks you want and open Tools → Archive tools. Choose a new output filename relative to the current folder or enter an absolute path. CSV uses exact paths in the first column and accepts a subset of exported field names. An empty cell clears that field. JSON backs up the displayed tag values only. Neither format captures artwork or opaque frames. Open CSV as plain text to avoid formula interpretation by spreadsheets.
+
+Choose a field and enter rules on separate lines, for example `spaces`, `re: +- +=> — ` and `title`. Review before applying. Rules can be saved as text. Replacements can compound on repeated runs. Audit groups tracks by folder and disc and flags potential duplicates by artist, title and duration.
+
+After an interrupted tag-only save, refresh the folder, check the affected tracks, choose History and select the journal by timestamp. Resume previews pending changes. Restore journal previews the previous values. Conflicting tags block recovery. Verify file identities before applying, especially if you replaced files at the same path. Journals record planned changes and can contain private metadata. Removing a journal leaves all full audio backups intact. For moves and artwork use the original backups.

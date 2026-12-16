@@ -127,3 +127,7 @@ Use generated audio and anonymous examples in tests. Verify that all unrelated m
 F9 opens a separate search window. Compare MusicBrainz or iTunes editions by year, label, track count and duration where available. Inspect the tracks and cover before staging changes. The main window retains track matching and verified writes. Album search uses MusicBrainz by default. MusicBrainz artwork comes from the Cover Art Archive.
 
 The artwork milestone remains open for cropping, additional picture types and finding albums with missing or inconsistent covers. See [TODO](TODO.md).
+
+## v0.8 alpha 1
+
+Tools → Archive tools adds action lists, audit, catalog export and previewed tag recovery. See README for journal limitations.

@@ -104,10 +104,11 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 
 [Track progress in #6](https://github.com/Bolkarr/GrooveTag/issues/6)
 
-- [ ] Provide literal and regex replacements, whitespace cleanup, duplicate-space removal, capitalization and reusable sequences of actions.
-- [ ] Import and export CSV tags, export JSON metadata, album text and an HTML catalog. Preview imports and match by stable paths.
-- [ ] Create metadata-only backups with restore previews. Add searchable operation history, interrupted-operation recovery and safe backup cleanup.
-- [ ] Report duplicates, missing fields, inconsistent album data, duplicate or missing numbers and collection statistics.
+- [x] Provide literal and regex replacements, whitespace cleanup, duplicate-space removal, capitalization and reusable sequences of actions.
+- [x] Import and export CSV tags, export JSON metadata, album text and an HTML catalog. Preview imports and match by stable paths.
+- [x] Metadata JSON restore preview and timestamp-filtered journals with resume and restore for tag-only batches.
+- [ ] Extend recovery to moves and artwork. Add safe cleanup for full audio backups.
+- [x] Report duplicates, missing fields, inconsistent album data, duplicate or missing numbers and collection statistics.
 
 **Acceptance** Run the same cleanup twice without unintended edits, restore from a backup and resume a deliberately interrupted batch safely.
 

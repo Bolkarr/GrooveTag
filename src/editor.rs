@@ -172,6 +172,7 @@ impl App {
                 .any(|(i, v)| self.enabled[i] && v != &self.songs[current].tags[i]);
         if changed {
             let jobs = self.plan()?;
+            crate::archive::journal(&self.root, &jobs, self.cover.is_some())?;
             let undo = apply(&self.root, &jobs[0], self.cover.as_deref())?;
             self.undo = vec![undo];
             let mut saved = read(path)?;
