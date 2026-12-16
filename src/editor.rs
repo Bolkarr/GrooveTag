@@ -172,6 +172,7 @@ impl App {
                 .any(|(i, v)| self.enabled[i] && v != &self.songs[current].tags[i]);
         if changed {
             let jobs = self.plan()?;
+            preflight(&self.root, &jobs, self.cover.as_deref())?;
             crate::archive::journal(&self.root, &jobs, self.cover.is_some())?;
             let undo = apply(&self.root, &jobs[0], self.cover.as_deref())?;
             self.undo = vec![undo];

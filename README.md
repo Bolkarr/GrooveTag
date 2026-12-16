@@ -1,4 +1,6 @@
-# GrooveTag 0.8.0 alpha 1
+# GrooveTag 1.0.0 RC 1
+
+[Offline manual, shortcuts and migration guide](GUIDE.md) · Also available under Help → Offline user guide.
 
 A Linux music tag editor written in Rust with egui, Lofty and rust-id3. GPL-3.0-or-later. Independent project inspired by Tag&Rename.
 
@@ -12,13 +14,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-0.9.0-alpha.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-0.9.0-alpha.1-x86_64.AppImage
-    ./GrooveTag-0.9.0-alpha.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-1.0.0-rc.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-1.0.0-rc.1-x86_64.AppImage
+    ./GrooveTag-1.0.0-rc.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-0.9.0-alpha.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-1.0.0-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -26,7 +28,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v0.9.0-alpha.1
+    git switch --detach v1.0.0-rc.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 
@@ -147,3 +149,11 @@ Generated fixtures in src/tests.rs and src/media.rs. All writes check the staged
 | WMA, ASF, WMV, DSF, M4P, True Audio, OptimFROG | Excluded by extension | Disabled | Disabled | No writes |
 
 Run the playlist test with TEST_FFPLAY=1 and SDL_AUDIODRIVER=dummy to exercise actual queue advancement without speakers. Format exclusion is extension-based and cannot identify all DRM variants.
+
+## 1.0 release candidate
+
+The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-1.0.0-rc.1-x86_64.deb or sudo dnf install ./GrooveTag-1.0.0-rc.1-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
+
+The native package smoke test uses isolated package roots without dependency resolution. Clean desktop distribution testing and Flatpak remain open. The new free-space check estimates backups, temporary files and growth before a batch and again before each write. Other processes, quotas, filesystem overhead and unusually large metadata can still exhaust storage. The estimate does not reserve space.
+
+To repeat the generated scan and restore test run GROOVETAG_SCAN_COUNT=10000 cargo test --locked release_scan_and_restart -- --nocapture. The benchmark covers scanning short FLAC fixtures and excludes rendering, network requests and fixture creation.

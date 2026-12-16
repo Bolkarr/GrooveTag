@@ -20,7 +20,7 @@ jobs:
       - name: Install build and test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y squashfs-tools xvfb xauth xdotool libgl1-mesa-dri libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
+          sudo apt-get install -y rpm squashfs-tools xvfb xauth xdotool libgl1-mesa-dri libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
           python3 -m pip install ziglang==0.13.0
           rustup toolchain install stable --profile minimal
       - name: Build optimized executable and package AppImage
@@ -30,9 +30,10 @@ jobs:
           (cd "$RUNNER_TEMP/kb" && apt-get download libxkbcommon-x11-0 libxkbcommon0 libxcb-xkb1)
           for deb in "$RUNNER_TEMP"/kb/*.deb; do dpkg-deb -x "$deb" "$RUNNER_TEMP/kb"; done
           KEYBOARD_ROOT="$RUNNER_TEMP/kb" packaging/appimage.sh
+          packaging/native.sh
           cd dist
           sha256sum -c *.sha256
-          sha256sum *.AppImage *.sha256
+          sha256sum *.AppImage *.deb *.rpm *.sha256
       - name: Open packaged desktop window in a virtual display
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -49,10 +50,32 @@ jobs:
             xdotool search --onlyvisible --name "GrooveTag.*Music"
             kill "$pid" || true
           '
+      - name: Test package installation and removal in isolated roots
+        run: |
+          set -e
+          for type in deb rpm; do
+            root=$(mktemp -d)
+            if [ "$type" = deb ]; then
+              mkdir -p "$root/var/lib/dpkg"
+              touch "$root/var/lib/dpkg/status"
+              sudo dpkg --root="$root" --force-depends -i dist/*.deb
+            else
+              sudo rpm --root "$root" --initdb
+              sudo rpm --root "$root" --nodeps -i "$PWD"/dist/*.rpm
+            fi
+            "$root/usr/bin/groovetag" --version | grep -Fx "GrooveTag ${GITHUB_REF_NAME#v}"
+            test -s "$root/usr/share/applications/groovetag.desktop"
+            if [ "$type" = deb ]; then
+              sudo dpkg --root="$root" --remove groovetag
+            else
+              sudo rpm --root "$root" --nodeps -e groovetag
+            fi
+            test ! -e "$root/usr/bin/groovetag"
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: Linux-release
-          path: dist/GrooveTag-*.AppImage*
+          path: dist/GrooveTag-*
           if-no-files-found: error
           retention-days: 14
 
@@ -72,4 +95,4 @@ jobs:
         run: |
           sha256sum -c *.sha256
           test "$(gh release view "$GITHUB_REF_NAME" --json isDraft -q .isDraft)" = true
-          gh release upload "$GITHUB_REF_NAME" *.AppImage *.sha256
+          gh release upload "$GITHUB_REF_NAME" *.AppImage *.deb *.rpm *.sha256

@@ -1,4 +1,5 @@
 mod integrity;
+mod space;
 use anyhow::{bail, ensure, Context, Result};
 use lofty::tag::TagType;
 use lofty::{
@@ -8,6 +9,7 @@ use lofty::{
     tag::Tag,
 };
 use regex::Regex;
+pub use space::preflight;
 use std::{
     collections::HashSet,
     fs,
@@ -116,6 +118,7 @@ pub fn scan(
         };
         if kind.is_dir() && recursive && !e.file_name().to_string_lossy().starts_with('.') {
             if scan(&path, true, songs, skipped, progress).is_err() {
+                ensure!(progress(songs.len(), *skipped), "Scan cancelled");
                 *skipped += 1
             }
         } else if kind.is_file()
@@ -299,6 +302,7 @@ pub fn validate(root: &Path, jobs: &[Job]) -> Result<()> {
     Ok(())
 }
 pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
+    preflight(root, std::slice::from_ref(j), cover)?;
     validate(root, std::slice::from_ref(j))?;
     let src = &j.song.path;
     let dir = root.join(".groovetag-backups");

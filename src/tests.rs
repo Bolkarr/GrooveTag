@@ -614,3 +614,68 @@ fn corrupt_file_stops_verified_batch() -> Result<()> {
     assert_eq!(std::fs::read(&good)?, bytes);
     Ok(())
 }
+
+#[test]
+fn cancel_in_last_subfolder() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let child = tmp.path().join("Album");
+    std::fs::create_dir(&child)?;
+    std::fs::write(child.join("track.mp3"), [])?;
+    let calls = std::cell::Cell::new(0);
+    let mut skipped = 0;
+    let result = scan(tmp.path(), true, &mut vec![], &mut skipped, &|_, _| {
+        calls.set(calls.get() + 1);
+        calls.get() == 1
+    });
+    assert!(result.is_err());
+    assert_eq!(skipped, 0);
+    Ok(())
+}
+
+#[test]
+fn release_scan_and_restart() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let src = root.join("Café.flac");
+    assert!(Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=0.02"])
+        .arg(&src)
+        .status()?
+        .success());
+    let original = std::fs::read(&src)?;
+    let count = std::env::var("GROOVETAG_SCAN_COUNT")
+        .ok()
+        .and_then(|n| n.parse::<usize>().ok())
+        .unwrap_or(25);
+    for n in 1..count {
+        std::fs::copy(&src, root.join(format!("{n}.flac")))?;
+    }
+    let now = std::time::Instant::now();
+    let mut songs = vec![];
+    scan(root, true, &mut songs, &mut 0, &|_, _| true)?;
+    assert_eq!(songs.len(), count);
+    eprintln!("Scanned {count} FLAC files in {:?}", now.elapsed());
+    let song = read(&src)?;
+    let mut tags = song.tags.clone();
+    tags[1] = "Björk".into();
+    let dest = root.join("Björk.flac");
+    let undo = apply(
+        root,
+        &Job {
+            song,
+            tags,
+            dest: dest.clone(),
+            target: None,
+        },
+        None,
+    )?;
+    assert_eq!(read(&dest)?.tags[1], "Björk");
+    assert!(!src.exists());
+    let state = serde_json::to_vec(&undo)?;
+    drop(undo);
+    let restored: Undo = serde_json::from_slice(&state)?;
+    restored.restore()?;
+    assert_eq!(std::fs::read(src)?, original);
+    assert!(!dest.exists());
+    Ok(())
+}

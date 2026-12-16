@@ -130,9 +130,11 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 
 [Track progress in #8](https://github.com/Bolkarr/GrooveTag/issues/8)
 
-- [ ] Run regression, large-library performance, low-space, cancellation, file integrity and recovery tests. Publish known limitations.
-- [ ] Ship a user manual, shortcut reference, migration guide, icon and desktop entry.
-- [ ] Automate versioned GitHub releases with checksums. Test installation and removal of AppImage, Debian, RPM and Flatpak builds on supported distributions.
+- [x] Regression tests, 10,000-file scan, simulated low space, recursive cancellation, audio and backup verification, and serialized Undo recovery.
+- [ ] Validate physical low-space failures and the complete workflow on fresh desktop installations.
+- [x] Ship a user manual, shortcut reference, migration guide, icon and desktop entry.
+- [x] Automate checksummed AppImage, Debian and RPM builds with isolated native package tests.
+- [ ] Test clean desktop installation and removal with dependencies. Add Flatpak after verifying sandbox access to the library, FFmpeg and providers.
 
 **Acceptance** Install on clean Linux systems and complete a scan, lookup, tag edit, rename, restart and restore with no data loss.
 

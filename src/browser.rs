@@ -114,7 +114,9 @@ impl Prefs {
         fs::create_dir_all(dir)?;
         let mut file = tempfile::NamedTempFile::new_in(dir)?;
         file.write_all(&serde_json::to_vec_pretty(self)?)?;
-        file.persist(path)?;
+        file.as_file().sync_all()?;
+        file.persist(&path)?;
+        fs::File::open(dir)?.sync_all()?;
         Ok(())
     }
 }
@@ -1123,6 +1125,11 @@ impl App {
                 }
             });
             ui.menu_button("Help", |ui| {
+                ui.strong(concat!("GrooveTag ", env!("CARGO_PKG_VERSION")));
+                if ui.button("Offline user guide").clicked() {
+                    self.guide = true;
+                    ui.close_menu();
+                }
                 ui.label("Click to inspect • Double-click or F5 to edit one");
                 ui.label("Ctrl-click toggles • Shift-click selects a range");
                 ui.label("Shift-click headers for multi-column sorting.");

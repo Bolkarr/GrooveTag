@@ -135,3 +135,7 @@ Tools → Archive tools adds action lists, audit, catalog export and previewed t
 ## v0.9 alpha 1
 
 Playback, playlist remapping and ID3 inspection are available. See README for the fixture matrix. Keep excluded formats outside the editor pending preservation tests.
+
+## v1.0.0-rc.1
+
+This candidate adds pre-write storage estimates, cancellation and recovery regressions, an offline guide and native packaging. Stable release remains pending clean desktop testing and the outstanding distribution work in TODO.md.

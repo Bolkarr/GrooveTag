@@ -28,7 +28,7 @@ install -m644 packaging/groovetag.svg "$dir/"
 ln -s groovetag.svg "$dir/.DirIcon"
 cp "$dir/groovetag.desktop" "$dir/usr/share/applications/"
 cp "$dir/groovetag.svg" "$dir/usr/share/icons/hicolor/scalable/apps/"
-cp LICENSE README.md "$dir/usr/share/doc/groovetag/"
+cp LICENSE README.md GUIDE.md "$dir/usr/share/doc/groovetag/"
 # Pinned AppImage/type2-runtime build fedfad51, x86_64. Fail closed if upstream changes.
 runtime="$tmp/runtime"
 if [[ -n "${APPIMAGE_RUNTIME:-}" ]]; then

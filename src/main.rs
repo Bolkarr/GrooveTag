@@ -26,6 +26,7 @@ const BLUE: Color32 = Color32::from_rgb(33, 53, 72);
 
 #[derive(Default)]
 struct App {
+    guide: bool,
     player: media::Player,
     archive: archive::Archive,
     root: PathBuf,
@@ -243,6 +244,7 @@ impl App {
     fn save(&mut self) -> Result<()> {
         let jobs = std::mem::take(&mut self.jobs);
         validate(&self.root, &jobs)?;
+        preflight(&self.root, &jobs, self.cover.as_deref())?;
         archive::journal(&self.root, &jobs, self.cover.is_some())?;
         if matches!(self.tab, 0 | 2) {
             let history = &mut self.browser.prefs.history[self.tab / 2];
@@ -640,6 +642,7 @@ impl eframe::App for App {
         let busy = self.web.is_some() || self.compare_art;
         let modal = self.writing.is_some()
             || self.archive.open
+            || self.guide
             || self.player.open
             || !self.jobs.is_empty()
             || self.undo_dialog
@@ -797,6 +800,25 @@ impl eframe::App for App {
         self.compare_window(ctx);
         self.archive_dialog(ctx);
         self.media_dialog(ctx);
+        if self.guide {
+            dialog(ctx, "guide", "GrooveTag user guide".into(), |ui| {
+                ui.set_width(720.);
+                if ui.button("Close").clicked() {
+                    self.guide = false;
+                }
+                ScrollArea::vertical()
+                    .max_height(ctx.screen_rect().height() * 0.65)
+                    .show(ui, |ui| {
+                        for line in include_str!("../GUIDE.md").lines() {
+                            if let Some(title) = line.strip_prefix("## ") {
+                                ui.heading(title);
+                            } else {
+                                ui.label(line);
+                            }
+                        }
+                    });
+            });
+        }
         if !self.jobs.is_empty() {
             dialog(
                 ctx,
@@ -969,6 +991,7 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
                     "progress" => 490.,
                     "mask_dialog" => 498.,
                     "match" => (ctx.screen_rect().width() - 70.).min(930.),
+                    "guide" => 720.,
                     "media" => 770.,
                     "archive" => 730.,
                     "review" => (ctx.screen_rect().width() * 0.76).min(950.),
