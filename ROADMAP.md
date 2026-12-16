@@ -174,3 +174,7 @@ Album and artwork audits, report filters, CSV export, album-scoped cover selecti
 ## v1.4.1-rc.1
 
 Toolbar playback and processing, verified parallel conversions, parallel track gain analysis, single-window online edits, artwork lookup in album audits and corrected AppImage filenames. Synchronized lyrics remain planned for 1.5.
+
+## v1.4.2-rc.1
+
+Independent audio hash checks and opt-in F9 comparison for tags and artwork. Lyrics and automation remain on the 1.5 roadmap.

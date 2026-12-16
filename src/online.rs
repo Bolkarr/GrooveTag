@@ -13,6 +13,8 @@ pub struct Album {
     pub genre: String,
     pub info: String,
     pub label: String,
+    pub catalog: String,
+    pub copyright: String,
     pub count: Option<u64>,
     pub link: String,
 }
@@ -122,7 +124,9 @@ fn parse_albums(data: &[u8], apple: bool) -> Result<Reply> {
                 genre: text(&a["primaryGenreName"]),
                 count: a["trackCount"].as_u64(),
                 link: format!("https://music.apple.com/album/{}", a["collectionId"]),
-                label: text(&a["copyright"]),
+                copyright: text(&a["copyright"]),
+                label: String::new(),
+                catalog: String::new(),
                 info: text(&a["country"]),
             }
         } else {
@@ -138,6 +142,7 @@ fn parse_albums(data: &[u8], apple: bool) -> Result<Reply> {
                 year: year(&a["date"]),
                 cover: format!("https://coverartarchive.org/release/{id}/front-500"),
                 link: format!("https://musicbrainz.org/release/{id}"),
+                catalog: text(&a["label-info"][0]["catalog-number"]),
                 label: a["label-info"]
                     .as_array()
                     .into_iter()

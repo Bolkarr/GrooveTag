@@ -190,7 +190,6 @@ impl Updater {
         let Some(path) = image() else { return };
         match correct(&path, &Version::parse(env!("CARGO_PKG_VERSION")).unwrap()) {
             Ok(Some(dest)) => {
-                self.filename_notice = format!("Updated filename: {}", dest.display());
                 self.path = Some(dest);
             }
             Ok(None) => {}

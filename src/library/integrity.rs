@@ -41,6 +41,21 @@ struct Audio {
     properties: String,
     streams: Vec<String>,
 }
+fn checked_hash(output: &str) -> Result<String> {
+    let hash = output
+        .trim()
+        .strip_prefix("SHA256=")
+        .context("Missing SHA-256 result from FFmpeg")?;
+    ensure!(
+        hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()),
+        "Malformed SHA-256 result from FFmpeg"
+    );
+    ensure!(
+        hash != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "Empty audio stream"
+    );
+    Ok(hash.to_owned())
+}
 fn audio(p: &Path) -> Result<Audio> {
     const STREAM_FIELDS: &str =
         "stream=codec_name,sample_rate,channels,channel_layout,bits_per_sample,bits_per_raw_sample";
@@ -77,56 +92,40 @@ fn audio(p: &Path) -> Result<Audio> {
     }
     let properties = serde_json::to_string(&values)?;
     ensure!(count > 0, "No audio stream");
-    // Hash the original compressed packets as well as a full lossless PCM decode.
-    // Audio-only maps exclude attached images. Keep stream indexes in both sets.
-    let output = run(
-        "ffmpeg",
-        &[
-            "-nostdin",
-            "-xerror",
-            "-err_detect",
-            "explode",
-            "-threads",
-            "1",
-        ],
-        p,
-        &[
-            "-map",
-            "0:a",
-            "-c:a",
-            "copy",
-            "-f",
-            "streamhash",
-            "-hash",
-            "sha256",
-            "pipe:1",
-            "-map",
-            "0:a",
-            "-c:a",
-            "pcm_f64le",
-            "-f",
-            "streamhash",
-            "-hash",
-            "sha256",
-            "pipe:1",
-        ],
-    )?;
-    let mut streams: Vec<_> = output.lines().map(str::to_owned).collect();
-    streams.sort();
-    ensure!(streams.len() == 2 * count, "Incomplete audio verification");
+    // One muxer per process. Two streamhash outputs on pipe:1 can truncate
+    // or interleave each other. Preserve stream order and the role of each hash.
+    let mut streams = Vec::with_capacity(2 * count);
     for i in 0..count {
-        let prefix = format!("{i},a,SHA256=");
-        ensure!(
-            streams
-                .iter()
-                .filter_map(|s| s.strip_prefix(&prefix))
-                .filter(|h| h.len() == 64
-                    && h.bytes().all(|c| c.is_ascii_hexdigit())
-                    && *h != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
-                .count()
-                == 2,
-            "Empty or unreadable audio stream {i}"
-        );
+        for codec in ["copy", "pcm_f64le"] {
+            let output = run(
+                "ffmpeg",
+                &[
+                    "-nostdin",
+                    "-xerror",
+                    "-err_detect",
+                    "explode",
+                    "-threads",
+                    "1",
+                ],
+                p,
+                &[
+                    "-map",
+                    &format!("0:a:{i}"),
+                    "-c:a",
+                    codec,
+                    "-f",
+                    "hash",
+                    "-hash",
+                    "sha256",
+                    "pipe:1",
+                ],
+            )
+            .with_context(|| format!("Stream {i} • {codec} verification"))?;
+            streams.push(
+                checked_hash(&output)
+                    .with_context(|| format!("Stream {i} • {codec} verification"))?,
+            );
+        }
     }
     Ok(Audio {
         properties,
@@ -285,5 +284,54 @@ fn portable_replace_requires_verified_bytes() -> Result<()> {
     assert_eq!(fs::read(&dest)?, b"original");
     replace_with_rollback(&stage, &dest, digest(&stage)?)?;
     assert_eq!(fs::read(&dest)?, b"verified");
+    Ok(())
+}
+
+#[test]
+fn independent_audio_checks() -> Result<()> {
+    for bad in [
+        "",
+        "SHA256=deadbeef",
+        "SHA256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "SHA256=abc\nSHA256=abc",
+    ] {
+        assert!(checked_hash(bad).is_err());
+    }
+    let tmp = tempfile::tempdir()?;
+    let mut checks = vec![];
+    for hz in [480, 960] {
+        let path = tmp.path().join(format!("{hz}.mka"));
+        ensure!(
+            Command::new("ffmpeg")
+                .args([
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=duration=0.1",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    &format!("sine=duration=0.1:frequency={hz}"),
+                    "-map",
+                    "0:a",
+                    "-map",
+                    "1:a",
+                    "-c:a",
+                    "flac"
+                ])
+                .arg(&path)
+                .status()?
+                .success(),
+            "fixture"
+        );
+        let result = audio(&path)?;
+        assert_eq!(result.streams.len(), 4);
+        checks.push(result);
+    }
+    assert_eq!(checks[0].streams[..2], checks[1].streams[..2]);
+    assert_ne!(checks[0].streams[2], checks[1].streams[2]);
+    assert_ne!(checks[0].streams[3], checks[1].streams[3]);
     Ok(())
 }

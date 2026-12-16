@@ -262,21 +262,16 @@ impl App {
                             .tracks
                             .get(index)
                             .context("Too many selected files for the available tracks")?;
-                        for (i, v) in [
-                            (0, &t.artist),
-                            (1, &t.title),
-                            (2, &a.name),
-                            (3, &a.year),
-                            (4, &a.genre),
-                            (5, &t.number),
-                            (6, &t.disc),
-                            (7, &a.artist),
-                        ] {
-                            if self.mapping.fields[i]
+                        for (slot, (i, v)) in matching::IMPORT
+                            .into_iter()
+                            .zip(matching::values(a, t))
+                            .enumerate()
+                        {
+                            if self.mapping.fields[slot]
                                 && (!self.mapping.fill_only || tags[i].is_empty())
-                                && !v.is_empty()
+                                && !v.trim().is_empty()
                             {
-                                tags[i] = v.clone()
+                                tags[i] = v.to_owned();
                             }
                         }
                     }

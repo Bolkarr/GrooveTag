@@ -50,6 +50,7 @@ fn album(v: &Value) -> Result<Album> {
             .or_else(|| v["year"].as_u64().filter(|y| *y > 0).map(|y| y.to_string()))
             .unwrap_or_default(),
         label,
+        catalog: catalog.to_owned(),
         genre: if v["genre"].is_array() {
             first(&v["genre"])
         } else {

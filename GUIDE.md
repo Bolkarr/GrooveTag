@@ -22,7 +22,14 @@ For a file named 02 - Café.flac, use Shift+F4 with %6 - %2 to extract track and
 
 ## Online lookup and artwork
 
-F9 fills in search terms from the current selection. Clear the year to find reissues. Search sends the terms to the chosen provider. Select a release and compare track count, disc and duration. Get downloads the cover. Choose Load tags or Embed cover or both. For a cover-only change, uncheck Load tags, download the cover and check Embed cover. Choose Review changes, inspect the paths and click Apply changes in this same window. Wait for the write report. Tag imports have individual field checkboxes, Fill empty fields only, Skip and matching by disc and track number. Edit titles or use the arrows beside loaded tracks to change their order before review. The default order follows checked files, including hidden rows. A folder image is shared, while embedded art belongs to each file.
+Check the files you want to update, then press F9. The search window requests a position centered on GrooveTag. Some Linux window managers control placement themselves. Every field and the cover start unchecked.
+
+1. Search by artist and album. Clear the year to find reissues. The search terms go to the selected provider.
+2. Choose an edition and load its tracks. Drag the horizontal grip to make the track list taller. Select a track to compare **Current file** and **Online release**. The online title is editable. Hover over long values to read them. **Show all local fields** includes the rest of the 77 editor fields for reference.
+3. **Up** and **Down** reorder online tracks for matching in list order. They never move your files. **Skip** ignores leading online tracks. **Match disc and track numbers** uses positions instead of row order. Check the matched filename before applying.
+4. Check only the fields you want. Each choice applies across the checked files, including hidden ones. **All tags** selects or clears all 11 import fields. A dash means no value is available. Missing online information never clears a local value. **Fill empty fields only** protects populated tags.
+5. For artwork alone, leave the text fields unchecked, click **Get** and then **Embed cover**. Artwork is independent of All tags. Check the edition and image even when you are importing no text.
+6. Choose **Review changes**, inspect the target paths and changes, then **Apply changes**. Wait for the verification report. Packet data and decoded samples are checked separately for each stream before the original is replaced.
 
 For lyrics, open F5 and choose Lyrics. Check artist and title before searching. Export timed lyrics to an LRC file for karaoke. Sidecar exports are separate from tag undo.
 

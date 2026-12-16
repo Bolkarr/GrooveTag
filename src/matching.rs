@@ -1,10 +1,26 @@
 use super::*;
+pub const IMPORT: [usize; 11] = [0, 1, 2, 3, 4, 5, 6, 7, 14, 22, 31];
+pub fn values<'a>(a: &'a Album, t: &'a Track) -> [&'a str; IMPORT.len()] {
+    [
+        &t.artist,
+        &t.title,
+        &a.name,
+        &a.year,
+        &a.genre,
+        &t.number,
+        &t.disc,
+        &a.artist,
+        &a.copyright,
+        &a.label,
+        &a.catalog,
+    ]
+}
 
 #[derive(Clone)]
 pub struct Mapping {
     pub open: bool,
     pub fill_only: bool,
-    pub fields: [bool; 8],
+    pub fields: [bool; IMPORT.len()],
     pub use_positions: bool,
 }
 impl Default for Mapping {
@@ -12,7 +28,7 @@ impl Default for Mapping {
         Self {
             open: false,
             fill_only: false,
-            fields: [true; 8],
+            fields: [true; IMPORT.len()],
             use_positions: false,
         }
     }
@@ -62,7 +78,7 @@ impl App {
             });
             ui.horizontal_wrapped(|ui| {
                 for (i, enabled) in self.mapping.fields.iter_mut().enumerate() {
-                    ui.checkbox(enabled, LABEL[i]);
+                    ui.checkbox(enabled, LABEL[IMPORT[i]]);
                 }
             });
             ui.separator();

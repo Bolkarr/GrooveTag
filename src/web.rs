@@ -40,7 +40,12 @@ pub struct Web {
     picture: Option<(Vec<u8>, TextureHandle)>,
     use_art: bool,
     max_size: u32,
-    use_tags: bool,
+    local: Vec<Song>,
+    current: usize,
+    split: f32,
+    origin: Option<Pos2>,
+    expanded: bool,
+    fields: [bool; matching::IMPORT.len()],
     load_after: bool,
     mapping: matching::Mapping,
     skip: usize,
@@ -51,6 +56,20 @@ pub struct Web {
     apply: bool,
     accept: bool,
     close: bool,
+}
+fn comparison_cell(ui: &mut Ui, value: &str, width: f32, changed: bool) {
+    let label = if value.is_empty() {
+        RichText::new("—").weak()
+    } else if changed {
+        RichText::new(value.replace('℗', "(P)")).strong()
+    } else {
+        RichText::new(value.replace('℗', "(P)"))
+    };
+    ui.add_sized(
+        [width, 20.],
+        Label::new(label).halign(Align::Min).truncate(),
+    )
+    .on_hover_text(if value.is_empty() { "No value" } else { value });
 }
 fn difference(tracks: &[Track], local: &[u64]) -> Option<u64> {
     if tracks.len() != local.len() || local.len() < 2 {
@@ -207,6 +226,7 @@ impl Web {
             self.use_art = false;
             self.choice = index;
             self.skip = 0;
+            self.current = 0;
         }
     }
     fn stop(&mut self) {
@@ -270,7 +290,7 @@ impl Web {
                 Ok(Reply::Art(bytes)) => match texture(ctx, &bytes) {
                     Ok(tex) => {
                         self.picture = Some((bytes, tex));
-                        self.use_art = self.audit || !self.use_tags;
+                        self.use_art = false;
                         self.status = if self.use_art {
                             "Cover selected".into()
                         } else {
@@ -300,6 +320,159 @@ impl Web {
                 }
             });
         }
+    }
+    fn compare(&mut self, ui: &mut Ui, height: f32) {
+        use eg::scroll_area::ScrollBarVisibility::AlwaysVisible;
+        ui.spacing_mut().scroll = eg::style::ScrollStyle::solid();
+        ui.set_min_size(vec2(ui.available_width(), height));
+        let Some(index) = self.choice else {
+            ui.label("Select a release, then load its tracks to compare tags.");
+            return;
+        };
+        let release = &mut self.rows[index];
+        let tracks = &mut release.tracks;
+        if tracks.is_empty() {
+            ui.label("Choose Load selected album tracks to compare tags, or download artwork for a cover-only update.");
+            return;
+        }
+        let n = tracks.len();
+        self.current = self.current.min(n - 1);
+        let track_width = if self.audit {
+            ui.available_width()
+        } else {
+            (ui.available_width() * 0.39).max(245.)
+        };
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                vec2(track_width, height),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.strong(format!("Album tracks ({n}) • select to compare"));
+                    let mut swap = None;
+                    ScrollArea::vertical()
+                        .id_salt(("tracks", index))
+                        .scroll_bar_visibility(AlwaysVisible)
+                        .auto_shrink([false, false])
+                        .max_height(height - 26.)
+                        .show(ui, |ui| {
+                            for (i, t) in tracks.iter().enumerate() {
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .add_enabled(i > 0, Button::new("Up"))
+                                        .on_hover_text("Move online track up in list order")
+                                        .clicked()
+                                    {
+                                        swap = Some((i, i - 1));
+                                    }
+                                    if ui
+                                        .add_enabled(i + 1 < n, Button::new("Down"))
+                                        .on_hover_text("Move online track down in list order")
+                                        .clicked()
+                                    {
+                                        swap = Some((i, i + 1));
+                                    }
+                                    let text = format!(
+                                        "{}.{}  {}  {}",
+                                        t.disc,
+                                        t.number,
+                                        t.seconds.map(time).unwrap_or_default(),
+                                        t.title
+                                    );
+                                    if ui
+                                        .add(
+                                            Button::new(&text)
+                                                .selected(self.current == i)
+                                                .truncate(),
+                                        )
+                                        .on_hover_text(&text)
+                                        .clicked()
+                                    {
+                                        self.current = i;
+                                    }
+                                });
+                            }
+                        });
+                    if let Some((a, b)) = swap {
+                        tracks.swap(a, b);
+                        self.current = b;
+                    }
+                },
+            );
+            if self.audit {
+                return;
+            }
+            ui.separator();
+            ui.vertical(|ui| {
+                let mut matches = self.local.iter().enumerate().filter(|(j, s)| {
+                    self.mapping.index(s, *j, tracks, self.skip).ok() == Some(self.current)
+                });
+                let song = matches
+                    .next()
+                    .map(|(_, s)| s)
+                    .filter(|_| matches.next().is_none());
+                let filename = song
+                    .and_then(|s| s.path.file_name())
+                    .map(|s| s.to_string_lossy())
+                    .unwrap_or("No unique local match".into());
+                ui.add(Label::new(RichText::new(filename.as_ref()).strong()).truncate())
+                    .on_hover_text(filename.as_ref());
+                let t = &mut tracks[self.current];
+                let column = ((ui.available_width() - 155.) / 2.).max(94.);
+                ScrollArea::both()
+                    .id_salt(("compare", index, self.current))
+                    .auto_shrink([false, false])
+                    .max_height(height - 26.)
+                    .show(ui, |ui| {
+                        Grid::new(("values", index, self.current))
+                            .striped(true)
+                            .spacing(vec2(6., 4.))
+                            .show(ui, |ui| {
+                                ui.strong("Tag");
+                                ui.strong("Current file");
+                                ui.strong("Online release")
+                                    .on_hover_text("Missing values never erase existing tags.");
+                                ui.end_row();
+                                for (slot, key) in matching::IMPORT.iter().copied().enumerate() {
+                                    ui.checkbox(&mut self.fields[slot], LABEL[key])
+                                        .on_hover_text("Use this field for all matched tracks");
+                                    let old = song.map(|s| s.tags[key].as_str()).unwrap_or("");
+                                    comparison_cell(ui, old, column, false);
+                                    if key == 1 {
+                                        ui.add(
+                                            TextEdit::singleline(&mut t.title)
+                                                .desired_width(column - 10.),
+                                        );
+                                    } else {
+                                        let value = matching::values(&release.album, t)[slot];
+                                        comparison_cell(
+                                            ui,
+                                            value,
+                                            column,
+                                            !value.is_empty() && old != value,
+                                        );
+                                    }
+                                    ui.end_row();
+                                }
+                                if self.expanded {
+                                    for (i, label) in LABEL.iter().enumerate() {
+                                        if matching::IMPORT.contains(&i) {
+                                            continue;
+                                        }
+                                        ui.label(*label);
+                                        comparison_cell(
+                                            ui,
+                                            song.map(|s| s.tags[i].as_str()).unwrap_or(""),
+                                            column,
+                                            false,
+                                        );
+                                        ui.weak("—");
+                                        ui.end_row();
+                                    }
+                                }
+                            });
+                    });
+            });
+        });
     }
     fn ui(&mut self, ui: &mut Ui) {
         if self.saving {
@@ -331,7 +504,11 @@ impl Web {
                         ui.strong(j.dest.display().to_string());
                         for (i, label) in LABEL.iter().enumerate() {
                             if j.tags[i] != j.song.tags[i] {
-                                ui.label(format!("{label}    {} → {}", j.song.tags[i], j.tags[i]));
+                                ui.label(format!(
+                                    "{label}    {} -> {}",
+                                    j.song.tags[i].replace('℗', "(P)"),
+                                    j.tags[i].replace('℗', "(P)")
+                                ));
                             }
                         }
                     }
@@ -490,11 +667,16 @@ impl Web {
         let mut clicked = None;
         let mut load = false;
         let active = self.pending.is_none();
-        let table_height = (ui
+        let area = (ui
             .available_height()
-            .min(ui.ctx().screen_rect().height() - 155.)
-            - 315.)
-            .max(110.);
+            .min(ui.ctx().screen_rect().height() - 152.)
+            - 158.)
+            .max(245.);
+        if self.split == 0. {
+            self.split = 0.44;
+        }
+        let table_height = (area * self.split).clamp(85., area - 150.);
+        let details = area - table_height;
         let width = ui.available_width();
         let flex = (width - 502.).max(350.);
         let widths = [
@@ -632,51 +814,33 @@ impl Web {
         if let Some(i) = clicked {
             self.choose(Some(i));
         }
-        ui.separator();
+        let (rect, drag) = ui.allocate_exact_size(vec2(width, 12.), Sense::drag());
+        let drag = drag
+            .on_hover_cursor(CursorIcon::ResizeVertical)
+            .on_hover_text("Drag to resize results and album tracks");
+        if drag.dragged() {
+            self.split =
+                (self.split + drag.drag_delta().y / area).clamp(85. / area, 1. - 150. / area);
+        }
+        ui.painter().hline(
+            rect.x_range(),
+            rect.center().y,
+            ui.visuals().widgets.noninteractive.bg_stroke,
+        );
+        ui.painter().rect_filled(
+            Rect::from_center_size(rect.center(), vec2(68., 5.)),
+            2.,
+            ui.visuals().text_color(),
+        );
         let selected = self.choice;
         ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width((width - 265.).max(300.));
-                ui.strong("Album tracks");
-                ScrollArea::vertical()
-                    .id_salt("web-tracks")
-                    .auto_shrink([false, false])
-                    .max_height(129.)
-                    .show(ui, |ui| {
-                        if let Some(i) = selected {
-                            let ts = &mut self.rows[i].tracks;
-                            if ts.is_empty() {
-                                ui.label(
-                                    "Choose Load selected album tracks to preview titles here.",
-                                );
-                            }
-                            let mut swap = None;
-                            let len = ts.len();
-                            for (j, t) in ts.iter_mut().enumerate() {
-                                ui.horizontal(|ui| {
-                                    if ui.add_enabled(j > 0, Button::new("▲")).clicked() {
-                                        swap = Some((j, j - 1));
-                                    }
-                                    if ui.add_enabled(j + 1 < len, Button::new("▼")).clicked() {
-                                        swap = Some((j, j + 1));
-                                    }
-                                    ui.label(format!(
-                                        "{}.{}  {}",
-                                        t.disc,
-                                        t.number,
-                                        t.seconds.map(time).unwrap_or_default()
-                                    ));
-                                    ui.add(TextEdit::singleline(&mut t.title).desired_width(212.));
-                                    ui.add(Label::new(&t.artist).truncate());
-                                });
-                            }
-                            if let Some((a, b)) = swap {
-                                ts.swap(a, b);
-                            }
-                        }
-                    });
-            });
-            ui.add_space(12.);
+            ui.allocate_ui_with_layout(
+                vec2(width - 145., details),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    self.compare(ui, details);
+                },
+            );
             ui.vertical(|ui| {
                 ui.strong("Cover art");
                 if let Some((_, t)) = &self.picture {
@@ -690,10 +854,21 @@ impl Web {
             });
         });
         ui.separator();
-        if self.use_tags && !self.audit {
+        if !self.audit {
             ui.horizontal_wrapped(|ui| {
-                for (i, field) in self.mapping.fields.iter_mut().enumerate() {
-                    ui.checkbox(field, LABEL[i]);
+                let mut all = self.fields.iter().all(|v| *v);
+                if ui
+                    .checkbox(&mut all, "All tags")
+                    .on_hover_text(
+                        "Select or clear every importable text tag. Artwork is separate.",
+                    )
+                    .changed()
+                {
+                    self.fields.fill(all);
+                }
+                ui.separator();
+                for (slot, field) in self.fields.iter_mut().enumerate() {
+                    ui.checkbox(field, LABEL[matching::IMPORT[slot]]);
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -705,12 +880,11 @@ impl Web {
                     "Match disc and track numbers",
                 )
                 .on_hover_text("Off uses checked files in list order");
+                ui.checkbox(&mut self.expanded, "Show all local fields");
             });
         }
+        let use_tags = self.fields.iter().any(|v| *v);
         ui.horizontal_wrapped(|ui| {
-            if !self.audit {
-                ui.checkbox(&mut self.use_tags, "Load tags");
-            }
             ui.add_enabled(
                 self.picture.is_some(),
                 Checkbox::new(
@@ -753,7 +927,7 @@ impl Web {
                         active
                             && selected.is_some()
                             && (self.audit || self.selected > 0)
-                            && (self.use_tags || self.use_art),
+                            && (use_tags || self.use_art),
                         Button::new(if self.audit {
                             "Return cover to audit"
                         } else {
@@ -768,11 +942,8 @@ impl Web {
                 let a = self.rows[i].album.clone();
                 self.status = "Downloading cover…".into();
                 self.start(move || art(&a));
-            } else if load && active && (self.use_tags || self.use_art) {
-                if self.use_tags
-                    && self.mapping.fields.iter().any(|v| *v)
-                    && self.rows[i].tracks.is_empty()
-                {
+            } else if load && active && (use_tags || self.use_art) {
+                if use_tags && self.rows[i].tracks.is_empty() {
                     self.load_after = true;
                     self.queue.push_back(i);
                     self.poll(ui.ctx());
@@ -799,11 +970,12 @@ impl App {
         }
         let mut web = Web {
             token: std::env::var("GROOVETAG_DISCOGS_TOKEN").unwrap_or_default(),
-            use_tags: true,
+
             status: "Enter an artist or album and choose Search.".into(),
             ..Default::default()
         };
         for s in self.songs.iter().filter(|s| s.selected) {
+            web.local.push(s.clone());
             web.durations.push(s.secs);
             web.selected += 1;
             web.seconds += s.secs;
@@ -847,7 +1019,7 @@ impl App {
             .rows
             .get(web.choice.context("Select a release")?)
             .context("Missing release")?;
-        let tracks = web.use_tags && web.mapping.fields.iter().any(|v| *v);
+        let tracks = web.fields.iter().any(|v| *v);
         ensure!(tracks || web.use_art, "Choose a tag or cover");
         ensure!(!tracks || !row.tracks.is_empty(), "Load tracks first");
         let cover = if web.use_art {
@@ -864,7 +1036,10 @@ impl App {
             tab: 3,
             album: Some(row.album.clone()),
             tracks: if tracks { row.tracks.clone() } else { vec![] },
-            mapping: web.mapping.clone(),
+            mapping: matching::Mapping {
+                fields: web.fields,
+                ..web.mapping.clone()
+            },
             offset: web.skip,
             cover,
             ..Default::default()
@@ -887,13 +1062,21 @@ impl App {
         } else {
             title
         };
+        let size = vec2(1150., 705.);
+        let mut builder = ViewportBuilder::default()
+            .with_title(&title)
+            .with_inner_size(size)
+            .with_min_inner_size([870., 550.])
+            .with_resizable(true);
+        if web.origin.is_none() {
+            web.origin = ctx.input(|i| i.viewport().inner_rect.map(|r| r.center() - size / 2.));
+        }
+        if let Some(pos) = web.origin {
+            builder = builder.with_position(pos);
+        }
         ctx.show_viewport_immediate(
             ViewportId::from_hash_of("online-lookup"),
-            ViewportBuilder::default()
-                .with_title(&title)
-                .with_inner_size([1150., 705.])
-                .with_min_inner_size([870., 550.])
-                .with_resizable(true),
+            builder,
             |child, class| {
                 if web.saving {
                     CentralPanel::default().show(child, |ui| {
@@ -1146,7 +1329,7 @@ fn cover_only_album_batch_and_selected_fields() -> Result<()> {
     let mut web = Web {
         choice: Some(0),
         rows: vec![Release::default()],
-        use_tags: false,
+
         use_art: true,
         picture: Some((bytes.clone(), texture(&ctx, &bytes)?)),
         ..Default::default()
@@ -1173,9 +1356,10 @@ fn cover_only_album_batch_and_selected_fields() -> Result<()> {
     song.selected = true;
     app.songs = vec![song];
     web.use_art = false;
-    web.use_tags = true;
-    web.mapping.fields = [false; 8];
-    web.mapping.fields[1] = true;
+
+    assert!(!web.fields.iter().any(|v| *v));
+    assert!(app.stage_web(&mut web).is_err());
+    web.fields[1] = true;
     web.rows[0].tracks.push(Track {
         title: "New title".into(),
         artist: "Different".into(),
@@ -1187,5 +1371,15 @@ fn cover_only_album_batch_and_selected_fields() -> Result<()> {
     assert_eq!(web.review[0].tags[0], "Artist");
     assert_eq!(web.review[0].tags[1], "New title");
     assert!(web.staged.is_none());
+    web.fields.fill(true);
+    web.rows[0].album.label = "Example Label".into();
+    web.rows[0].album.catalog = "CAT-123".into();
+    web.rows[0].album.copyright = "Example owner".into();
+    app.stage_web(&mut web)?;
+    let tags = &web.review[0].tags;
+    assert_eq!(tags[2], "Album");
+    assert_eq!(tags[14], "Example owner");
+    assert_eq!(tags[22], "Example Label");
+    assert_eq!(tags[31], "CAT-123");
     Ok(())
 }

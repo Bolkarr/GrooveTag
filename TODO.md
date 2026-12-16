@@ -196,3 +196,9 @@ See [the feature review](FEATURE-REVIEW.md) for further proposals and acceptance
 - [x] Surface write errors after refresh, log failure details and verify fallback replacements.
 - [ ] Validate the specific Nextcloud mount with a disposable album and the new write diagnostics.
 - [ ] Benchmark bounded parallel album audits, archive hashing and fingerprint extraction on SSD and network storage.
+
+## 1.4.2 verification and online comparison
+
+- [x] Verify separate per-stream packet and PCM hashes. Test changes to a secondary audio stream.
+- [x] Default F9 imports to off. Compare local and provider values and keep cover choice separate.
+- [x] Label track reorder controls, add resizing, request parent-centered placement and hide the successful rename path.
