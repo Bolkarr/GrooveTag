@@ -182,3 +182,7 @@ Independent audio hash checks and opt-in F9 comparison for tags and artwork. Lyr
 ## v1.4.3-rc.1
 
 Parallel online writes, automatic cleanup after complete verification, artwork comparison, folder artwork transfers and AppImage restart. See the online section of GUIDE.md for backup retention.
+
+## v1.4.4-rc.1
+
+Select entire folder branches in the track list and edit common metadata across a collection. See the collection example in GUIDE.md.

@@ -681,8 +681,12 @@ impl App {
                                 } else {
                                     (i + 1).min(rows.len() - 1)
                                 };
-                                self.songs.swap(rows[i], rows[j]);
-                                self.browser.manual_order()
+                                if self.songs[rows[i]].path.parent()
+                                    == self.songs[rows[j]].path.parent()
+                                {
+                                    self.songs.swap(rows[i], rows[j]);
+                                    self.browser.manual_order()
+                                }
                             }
                         }
                     }

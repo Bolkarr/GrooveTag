@@ -1,6 +1,14 @@
 ## First album
 
-Start with a copy of one album and keep an independent backup. Install FFmpeg and FFprobe for verified saves, FFplay for playback and curl for web searches. Open a folder in the address bar. Enable Subfolders for a collection. Use the checkbox above the file list to check visible tracks. A filter can hide checked tracks. Use Show All before applying a batch.
+Start with a copy of one album and keep an independent backup. Install FFmpeg and FFprobe for verified saves, FFplay for playback and curl for web searches. Open a folder in the address bar. GrooveTag includes non-hidden subfolders automatically and skips symlinks. Use the header checkbox to select all matching tracks, including collapsed branches. A filter can hide checked tracks. Use Show All before applying a batch.
+
+## Batch editing a collection
+
+1. Open **Country** and wait for scanning to finish. The file list follows the folders on disk, for example **Artist → Album → CD 1 → 01.flac**. Folders without supported tracks are omitted. Sort headers sort tracks within each folder.
+2. Click a folder name or its plus/minus control to expand or collapse it. The checkbox at the left selects the matching tracks in that branch at every depth. Counts include collapsed tracks. A dash marks a partial selection.
+3. For the whole collection, clear filters with **Show All** and check the box beside **File name**. When filtering, checkbox changes apply only to matching tracks. Previously checked tracks outside the filter remain checked and will also be edited.
+4. Choose **Multi File Tag Editor** (Ctrl+F4), check only **Genre**, enter **Country** and click **Save Tags**. Check the paths, track count and changed fields before **Apply changes**. Keep the drive connected until verification finishes.
+
 
 ## Shortcuts
 
@@ -81,7 +89,7 @@ Use Save verification report before closing the window or starting another conve
 
 ## Archive protection
 
-Open the top folder of your music collection. Choose Tools → Archive protection. The scan covers supported audio extensions in this folder and all non-hidden subfolders, regardless of the file list filters, selection or Subfolders setting. It skips symlinks, hidden folders and GrooveTag backups. Use a local copy or a mounted library that remains connected. Leave the files unchanged while scanning.
+Open the top folder of your music collection. Choose Tools → Archive protection. The scan covers supported audio extensions in this folder and all non-hidden subfolders, regardless of the file list filters or selection. It skips symlinks, hidden folders and GrooveTag backups. Use a local copy or a mounted library that remains connected. Leave the files unchanged while scanning.
 
 1. Choose Scan archive. GrooveTag reads and decodes each file locally with FFmpeg and FFprobe. Cancel stops after the current file. Unreadable tracks block baseline creation. Check the report for missing codecs, unsupported streams and possible corruption.
 2. Inspect All results. If you trust this copy, choose Save new baseline. The default is .groovetag-baseline.json in the open folder. You can enter an absolute path on another drive. Existing files are never replaced. Keep a separate copy of the baseline and an independent music backup.
@@ -98,7 +106,7 @@ Enable the Chromaprint option before scanning to look for similar recordings acr
 
 ## Identify tracks with F10
 
-Check the untagged files and leave your tagged reference recordings unchecked. Hidden checked files are included. Press F10 or use Tools → Identify tracks. Choose Local library and Identify checked files. This compares the first 90 seconds against titled tracks in the open library with similar duration. Enable Subfolders first if you need to include other folders. No key or network is needed for local matching.
+Check the untagged files and leave your tagged reference recordings unchecked. Hidden checked files are included. Press F10 or use Tools → Identify tracks. Choose Local library and Identify checked files. This compares the first 90 seconds against titled tracks in the open library with similar duration. No key or network is needed for local matching.
 
 For songs you do not have locally in tagged form, choose AcoustID + MusicBrainz. Register an AcoustID application and enter its application key. A user submission key is different. Confirm the lookup each time. GrooveTag sends a fingerprint generated from up to 120 seconds and the track duration for each checked file. It does not upload the audio file, tags or filename. Stop prevents further lookups after the current request.
 
@@ -116,7 +124,7 @@ For Discogs, select Discogs and enter a personal token using Get token. Search b
 
 The main toolbar plays the focused track with FFplay. Previous and Next follow the visible list order captured when playback starts. Play starts from the current focus. Pause toggles to Resume. Stop ends the queue.
 
-Use Convert or ReplayGain and choose Checked files, Focused file or Open folder. Open folder includes filtered tracks and loaded subfolders. Enable Subfolders first if needed. Check the count. Parallel files and Parallel tracks set simultaneous jobs, from one to the CPUs available to GrooveTag. The initial limit is four or fewer. FFmpeg can use additional helper threads. Try one worker on slow network storage. Album loudness uses one ordered measurement. Tag writes remain sequential.
+Use Convert or ReplayGain and choose Checked files, Focused file or Open folder. Open folder includes filtered tracks and loaded subfolders. Check the count. Parallel files and Parallel tracks set simultaneous jobs, from one to the CPUs available to GrooveTag. The initial limit is four or fewer. FFmpeg can use additional helper threads. Try one worker on slow network storage. Album loudness uses one ordered measurement. Manual tag writes remain sequential.
 
 ## Portable exports and ReplayGain
 
@@ -128,7 +136,7 @@ For playback leveling, check mono or stereo MP3 and FLAC tracks, then **Tools �
 
 ## Album audit and artwork
 
-Open a folder and enable Subfolders if needed. **Tools → Album audit and artwork** checks all loaded tracks, including hidden and unchecked rows. Close the window to stop the scan. Export CSV writes a new timestamped report under the open folder. It includes local paths, so review it before sharing.
+Open a folder. **Tools → Album audit and artwork** checks all loaded tracks, including hidden and unchecked rows. Close the window to stop the scan. Export CSV writes a new timestamped report under the open folder. It includes local paths, so review it before sharing.
 
 Each group uses the containing folder and trimmed, case-insensitive album title. Separate disc folders are assessed separately. Untagged tracks in the same folder can fall into one group. The audit checks local tags only. Missing totals mean a missing final track cannot be inferred. Review missing or duplicate positions, conflicting totals, mixed years and album artists, missing credits and text containing a Unicode replacement character. Click an album warning to show that group, or a track warning to show matching rows. **Show All** clears the filter. Existing checkmarks are retained.
 

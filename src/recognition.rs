@@ -353,7 +353,7 @@ impl App {
                         });
                         ui.checkbox(&mut p.consent, "Allow sending fingerprints and durations for these checked files to AcoustID for this search.");
                     } else {
-                        ui.label("Compare checked tracks to unchecked, titled files in this library by local audio fingerprint. Include subfolders to search more albums.");
+                        ui.label("Compare checked tracks to unchecked, titled files in this library by local audio fingerprint. Subfolders are included automatically.");
                     }
                     if n == 0 {
                         ui.label("Check files in the main list before opening F10.");

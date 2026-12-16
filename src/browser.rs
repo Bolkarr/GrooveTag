@@ -130,7 +130,6 @@ struct Worker {
     skipped: Arc<AtomicUsize>,
     result: Receiver<Result<(Vec<Song>, usize)>>,
     root: PathBuf,
-    recursive: bool,
 }
 impl Drop for Worker {
     fn drop(&mut self) {
@@ -156,7 +155,7 @@ pub struct Browser {
     new_name: String,
     pub show_new: bool,
     pub skipped: usize,
-    pub scan_recursive: bool,
+    folded: HashSet<PathBuf>,
 }
 fn duration(secs: u64) -> String {
     if secs >= 3600 {
@@ -194,7 +193,16 @@ fn value(s: &Song, k: usize, root: &Path) -> String {
     }
 }
 fn cell_text(s: &Song, k: usize, root: &Path) -> String {
-    let text = value(s, k, root).replace(['\n', '\r'], " ");
+    let text = if k == 0 {
+        s.path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    } else {
+        value(s, k, root)
+    }
+    .replace(['\n', '\r'], " ");
     if k == 0 {
         format!("♫  {text}")
     } else {
@@ -225,6 +233,23 @@ fn compare(a: &Song, b: &Song, k: usize) -> Order {
             .cmp(&b.tags[TAG[k]].to_lowercase()),
     }
 }
+// Folder ranges index the filtered track list. Collapsing a branch only hides
+// its rows, so the same selection can be used by the editor and preview.
+enum TreeRow {
+    Folder {
+        path: PathBuf,
+        depth: usize,
+        span: std::ops::Range<usize>,
+    },
+    Track {
+        position: usize,
+        depth: usize,
+    },
+}
+fn indent(depth: usize) -> f32 {
+    (depth as f32 * 18.).min(180.)
+}
+
 impl App {
     pub fn navigate(&mut self, p: &Path) {
         self.browser.worker = None;
@@ -236,7 +261,6 @@ impl App {
         let root = match p.canonicalize() {
             Ok(r) if r.is_dir() => r,
             _ => {
-                self.recursive = self.browser.scan_recursive;
                 self.status = format!("Cannot open {}", p.display());
                 self.address = self.root.display().to_string();
                 return;
@@ -249,24 +273,27 @@ impl App {
             skipped: Arc::default(),
             result,
             root: root.clone(),
-            recursive: self.recursive,
         };
         let (stop, found, errors) = (
             worker.stop.clone(),
             worker.found.clone(),
             worker.skipped.clone(),
         );
-        let recursive = self.recursive;
         std::thread::spawn(move || {
             let mut songs = vec![];
             let mut skipped = 0;
-            let result = scan(&root, recursive, &mut songs, &mut skipped, &|n, e| {
+            let result = scan(&root, true, &mut songs, &mut skipped, &|n, e| {
                 found.store(n, Ordering::Relaxed);
                 errors.store(e, Ordering::Relaxed);
                 !stop.load(Ordering::Relaxed)
             })
             .map(|_| {
-                songs.sort_by(|a, b| a.path.cmp(&b.path));
+                songs.sort_by(|a, b| {
+                    a.path
+                        .parent()
+                        .cmp(&b.path.parent())
+                        .then_with(|| a.path.cmp(&b.path))
+                });
                 (songs, skipped)
             });
             let _ = tx.send(result);
@@ -280,7 +307,6 @@ impl App {
     pub fn cancel_scan(&mut self) {
         self.browser.worker = None;
         self.address = self.root.display().to_string();
-        self.recursive = self.browser.scan_recursive;
         self.status = "Scan cancelled".into()
     }
     pub fn finish_scan(&mut self, ctx: &eg::Context) {
@@ -325,7 +351,6 @@ impl App {
                     self.status = msg
                 }
                 self.browser.after_write = false;
-                self.browser.scan_recursive = w.recursive;
                 ctx.send_viewport_cmd(ViewportCommand::Title(format!(
                     "GrooveTag  •  {}",
                     self.root.display()
@@ -344,6 +369,9 @@ impl App {
         self.songs = songs;
         self.albums = Default::default();
         self.address = root.display().to_string();
+        if self.root != root {
+            self.browser.folded.clear();
+        }
         self.root = root.clone();
         let b = &mut self.browser;
         b.hide = false;
@@ -500,6 +528,10 @@ impl App {
             keys.push((k, false))
         }
         self.songs.sort_by(|a, b| {
+            let folder = a.path.parent().cmp(&b.path.parent());
+            if folder != Order::Equal {
+                return folder;
+            }
             for &(key, desc) in keys.iter() {
                 let c = compare(a, b, key);
                 if c != Order::Equal {
@@ -791,6 +823,81 @@ impl App {
             ui.menu_button("Columns", |ui| self.columns(ui));
         });
     }
+    // Parent paths sort before their descendants, even for a descending tag sort.
+    fn project_tree(
+        &self,
+        rows: &[usize],
+        folder: &Path,
+        depth: usize,
+        span: std::ops::Range<usize>,
+        out: &mut Vec<TreeRow>,
+    ) {
+        let mut pos = span.start;
+        while pos < span.end {
+            let path = &self.songs[rows[pos]].path;
+            let child = path
+                .parent()
+                .and_then(|p| p.strip_prefix(folder).ok())
+                .and_then(|p| p.components().next());
+            if let Some(child) = child {
+                let path = folder.join(child);
+                let end = pos
+                    + rows[pos..span.end]
+                        .partition_point(|&i| self.songs[i].path.starts_with(&path));
+                let span = pos..end;
+                out.push(TreeRow::Folder {
+                    path: path.clone(),
+                    depth,
+                    span: span.clone(),
+                });
+                if !self.browser.folded.contains(&path) {
+                    self.project_tree(rows, &path, depth + 1, span, out);
+                }
+                pos = end;
+            } else {
+                out.push(TreeRow::Track {
+                    position: pos,
+                    depth,
+                });
+                pos += 1;
+            }
+        }
+    }
+    fn folder_row(
+        &mut self,
+        ui: &mut Ui,
+        path: &Path,
+        depth: usize,
+        rows: &[usize],
+        height: f32,
+        total: f32,
+    ) {
+        let checked = rows.iter().filter(|&&i| self.songs[i].selected).count();
+        let mut all = checked == rows.len();
+        let folded = self.browser.folded.contains(path);
+        let rect = Rect::from_min_size(ui.cursor().min, vec2(total, height));
+        ui.painter()
+            .rect_filled(rect, 0., ui.visuals().widgets.inactive.bg_fill);
+        ui.push_id(path,|ui|ui.horizontal(|ui|{
+            ui.set_height(height);
+            ui.add_space(6.);
+            ui.allocate_ui_with_layout(vec2(26.,height),Layout::left_to_right(Align::Center),|ui|{
+                if ui.add(Checkbox::new(&mut all,"").indeterminate(checked>0&&checked<rows.len()))
+                .on_hover_text("Select or clear matching tracks in this folder and all its subfolders").changed(){
+                    self.check_list(rows,all);
+                }
+            });
+            ui.add_space(indent(depth));
+            let toggle=ui.add_sized([22.,height],Button::new(if folded{"+"}else{"−"}).frame(false));
+            classic::folder_icon(ui);
+            ui.add_space(6.);
+            let name=path.file_name().unwrap_or_default().to_string_lossy();
+            let label=ui.add(Label::new(RichText::new(format!("{name}    {checked} / {} checked",rows.len())).strong()).truncate().sense(Sense::click())).on_hover_text(path.display().to_string());
+            if toggle.clicked()||label.clicked(){
+                if folded{self.browser.folded.remove(path);}else{self.browser.folded.insert(path.to_owned());}
+            }
+        }));
+    }
     pub fn table(&mut self, ui: &mut Ui) {
         let rows = self.rows();
         if rows.is_empty() {
@@ -799,13 +906,15 @@ impl App {
                 ui.label(if self.scanning() {
                     "Scanning folder…"
                 } else if self.songs.is_empty() {
-                    "No playable tracks here. Open a folder or include subfolders."
+                    "No playable tracks in this folder or its subfolders."
                 } else {
                     "No matches. Choose Show all to clear filters."
                 })
             });
             return;
         }
+        let mut tree = Vec::with_capacity(rows.len());
+        self.project_tree(&rows, &self.root, 0, 0..rows.len(), &mut tree);
         let mut click = None;
         let mut edit = None;
         let mut movement = None;
@@ -874,7 +983,7 @@ impl App {
                             .iter()
                             .map(|&i| {
                                 measure(cell_text(&self.songs[i], k, &self.root), TextStyle::Body)
-                                    + 10.
+                                    + 10. + if k==0{indent(self.songs[i].path.strip_prefix(&self.root).unwrap_or(&self.songs[i].path).components().count().saturating_sub(1))}else{0.}
                             })
                             .fold(header.max(42.), f32::max);
                         self.browser.prefs.widths[k] = widest.ceil().min(100000.);
@@ -888,10 +997,20 @@ impl App {
             ScrollArea::vertical().id_salt("rows").show_rows(
                 ui,
                 height,
-                rows.len(),
+                tree.len(),
                 |ui, range| {
-                    for r in range {
+                    for index in range {
+                        let (r,depth)=match &tree[index]{
+                            TreeRow::Folder{path,depth,span}=>{
+                                self.folder_row(ui,path,*depth,&rows[span.clone()],height,total);
+                                continue;
+                            }
+                            TreeRow::Track{position,depth}=>(*position,*depth)
+                        };
                         let i = rows[r];
+                        let neighbor=|target:usize|self.songs[rows[target]].path.parent()==self.songs[i].path.parent();
+                        let up=r.checked_sub(1).filter(|&j|neighbor(j));
+                        let down=(r+1<rows.len()).then_some(r+1).filter(|&j|neighbor(j));
                         let song = &mut self.songs[i];
                         let focus = self.browser.focus.as_ref() == Some(&song.path);
                         let rect = Rect::from_min_size(ui.cursor().min, vec2(total, height));
@@ -946,13 +1065,13 @@ impl App {
                                     );
                                     let painter = ui.painter_at(rect);
                                     painter.text(
-                                        pos2(rect.left() + 3., rect.center().y),
+                                        pos2(rect.left() + 3. + if k==0{indent(depth).min((widths[k]-38.).max(0.))}else{0.}, rect.center().y),
                                         Align2::LEFT_CENTER,
                                         &text,
                                         TextStyle::Body.resolve(ui.style()),
                                         ui.visuals().text_color(),
                                     );
-                                    let cell = response.on_hover_text(&text);
+                                    let cell = response.on_hover_text(if k==0{song.path.display().to_string()}else{text});
                                     if cell.double_clicked() {
                                         edit = Some(i)
                                     } else if cell.clicked() {
@@ -981,8 +1100,8 @@ impl App {
                                         }
                                         ui.separator();
                                         for (label, target) in [
-                                            ("Move up", r.checked_sub(1)),
-                                            ("Move down", (r + 1 < rows.len()).then_some(r + 1)),
+                                            ("Move up", up),
+                                            ("Move down", down),
                                         ] {
                                             if ui
                                                 .add_enabled(target.is_some(), Button::new(label))
@@ -1011,7 +1130,18 @@ impl App {
         if let Some(i) = edit {
             self.edit_one(i, ui.ctx())
         } else if let Some((i, m)) = click {
-            self.focus_row(i, &rows, m.ctrl, m.shift);
+            if m.shift {
+                let visible: Vec<_> = tree
+                    .iter()
+                    .filter_map(|row| match row {
+                        TreeRow::Track { position, .. } => Some(rows[*position]),
+                        _ => None,
+                    })
+                    .collect();
+                self.focus_row(i, &visible, m.ctrl, true);
+            } else {
+                self.focus_row(i, &rows, m.ctrl, false);
+            }
             self.inspect(i, ui.ctx())
         }
     }
@@ -1182,4 +1312,98 @@ impl Browser {
     pub fn manual_order(&mut self) {
         self.sort.clear()
     }
+}
+
+#[test]
+fn country_folder_tree() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("Country");
+    fs::create_dir(&root)?;
+    let source = tmp.path().join("source.flac");
+    assert!(std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=0.1",
+            "-metadata",
+            "genre=Rock",
+            "-metadata",
+            "title=Keep"
+        ])
+        .arg(&source)
+        .status()?
+        .success());
+    for dir in [
+        "A/Album/CD 1",
+        "A/Album/CD 2",
+        "A/Second",
+        "B/Album",
+        ".groovetag-backups",
+        "",
+    ] {
+        fs::create_dir_all(root.join(dir))?;
+        fs::copy(&source, root.join(dir).join("01.flac"))?;
+    }
+    std::os::unix::fs::symlink(&root, root.join("cycle"))?;
+    let mut app = App::default();
+    app.navigate(&root);
+    let ctx = eg::Context::default();
+    let start = std::time::Instant::now();
+    while app.scanning() {
+        app.finish_scan(&ctx);
+        ensure!(start.elapsed().as_secs() < 20, "scan timed out");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(app.songs.len(), 5);
+    app.sort_column(0, false);
+    let rows = app.rows();
+    let mut tree = vec![];
+    app.project_tree(&rows, &root, 0, 0..rows.len(), &mut tree);
+    assert_eq!(
+        tree.iter()
+            .filter(|r| matches!(r, TreeRow::Track { depth: 3, .. }))
+            .count(),
+        2
+    );
+    app.browser.folded.insert(root.join("A/Album"));
+    tree.clear();
+    app.project_tree(&rows, &root, 0, 0..rows.len(), &mut tree);
+    let span = tree
+        .iter()
+        .find_map(|r| match r {
+            TreeRow::Folder { path, span, .. } if path == &root.join("A/Album") => {
+                Some(span.clone())
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(span.len(), 2);
+    assert_eq!(
+        tree.iter()
+            .filter(|r| matches!(r, TreeRow::Track { .. }))
+            .count(),
+        3
+    );
+    app.check_list(&rows[span], true);
+    assert_eq!(app.songs.iter().filter(|s| s.selected).count(), 2);
+    app.filter = "CD 1".into();
+    assert_eq!(app.rows().len(), 1);
+    app.check_list(&app.rows(), false);
+    assert_eq!(app.songs.iter().filter(|s| s.selected).count(), 1);
+    app.filter.clear();
+    app.check_list(&app.rows(), true);
+    app.tab = 1;
+    app.enabled[4] = true;
+    app.edits[4] = "Country".into();
+    let jobs = app.plan()?;
+    assert_eq!(jobs.len(), 5);
+    for job in jobs {
+        assert_eq!(job.tags[4], "Country");
+        assert_eq!(job.tags[1], "Keep");
+        assert_eq!(job.dest, job.song.path);
+    }
+    Ok(())
 }

@@ -212,3 +212,10 @@ See [the feature review](FEATURE-REVIEW.md) for further proposals and acceptance
 - [x] Clean up completed online backups and preserve interrupted batches.
 - [x] Refresh checked tracks and displayed covers after saving.
 - [x] Copy covers between the folder and checked files.
+
+## 1.4.4 recursive file list
+
+- [x] Replace the Subfolders checkbox with automatic nested scanning.
+- [x] Expand, collapse and check folders with matching track counts.
+- [x] Keep sorting, filtering and range selection aligned with the file tree.
+- [x] Test a genre-only edit across artists, albums and discs.

@@ -1,10 +1,14 @@
-# GrooveTag 1.4.3 RC 1
+# GrooveTag 1.4.4 RC 1
 
 [Offline manual, shortcuts and migration guide](GUIDE.md) · Also available under Help → Offline user guide.
 
 A Linux music tag editor written in Rust with egui, Lofty and rust-id3. GPL-3.0-or-later. Independent project inspired by Tag&Rename.
 
 ![GrooveTag rename view](UI.png)
+
+## Folder tree in 1.4.4
+
+The main list groups tracks by their actual folder hierarchy. Click a folder name to collapse or expand it. Check a folder to select its matching descendants, including collapsed albums and discs. See [Batch editing a collection](GUIDE.md#batch-editing-a-collection).
 
 ## Artwork and parallel saves in 1.4.3
 
@@ -47,7 +51,7 @@ Open **Tools → Archive protection**. Scan your top-level folder, review the re
 
 Once a baseline exists, use a terminal, cron or a systemd timer to run the command below. Pick a new report filename for each run.
 
-    ./GrooveTag-1.4.3-rc.1-x86_64.AppImage --verify-archive "$HOME/Music" > "verification-$(date +%s).csv"
+    ./GrooveTag-1.4.4-rc.1-x86_64.AppImage --verify-archive "$HOME/Music" > "verification-$(date +%s).csv"
 
 An optional final argument selects another baseline path, absolute or relative to the library root. This mode runs without a desktop, network checks or automatic updates. It never writes a baseline. It outputs a CSV to standard output and does not enable fuzzy matching. No timer is installed by GrooveTag.
 
@@ -67,13 +71,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-1.4.3-rc.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-1.4.3-rc.1-x86_64.AppImage
-    ./GrooveTag-1.4.3-rc.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-1.4.4-rc.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-1.4.4-rc.1-x86_64.AppImage
+    ./GrooveTag-1.4.4-rc.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-1.4.3-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-1.4.4-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -81,7 +85,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v1.4.3-rc.1
+    git switch --detach v1.4.4-rc.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 
@@ -114,7 +118,7 @@ Timed export is independent of Apply and Undo. Search is optional and requires c
 
 ## First album
 
-Start with a copy of an album. Type or drop a folder, open a subfolder on the left, or click Up. Subfolders toggles recursive scanning. Changing folders or refreshing clears edits. Wait for the scan to finish or cancel it from the status bar. A cancelled scan keeps the previous list.
+Start with a copy of an album. Type or drop a folder, open a subfolder on the left, or click Up. The file list includes nested folders automatically. Changing folders or refreshing clears edits. Wait for the scan to finish or cancel it from the status bar. A cancelled scan keeps the previous list.
 
 * Click a row to inspect artwork. Check boxes or Ctrl-click to select tracks. Shift-click selects a range and Ctrl+Shift-click adds a range. Double-click or press F5 to edit one track. Back returns to the batch editor with changes staged. Reset edits before switching that edit to another selection.
 * Click the checkbox to the left of File name to select every listed track, including rows below the viewport. Click again to clear those tracks. A dash indicates a partial selection. Hidden tracks retain their selection. Invert toggles visible tracks. Filtering and Hide checked keep hidden tracks in the batch. Show all reveals them. Check the warning in Preview before saving.
@@ -205,7 +209,7 @@ Run the playlist test with TEST_FFPLAY=1 and SDL_AUDIODRIVER=dummy to exercise a
 
 ## 1.0 release candidate
 
-The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-1.4.3-rc.1-x86_64.deb or sudo dnf install ./GrooveTag-1.4.3-rc.1-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
+The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-1.4.4-rc.1-x86_64.deb or sudo dnf install ./GrooveTag-1.4.4-rc.1-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
 
 The native package smoke test uses isolated package roots without dependency resolution. Clean desktop distribution testing and Flatpak remain open. The new free-space check estimates backups, temporary files and growth before a batch and again before each write. Other processes, quotas, filesystem overhead and unusually large metadata can still exhaust storage. The estimate does not reserve space.
 

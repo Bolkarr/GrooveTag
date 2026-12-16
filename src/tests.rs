@@ -100,7 +100,6 @@ fn online_mapping_and_path_import() -> Result<()> {
         .status()?
         .success());
     let mut app = super::App {
-        recursive: true,
         tab: 2,
         pattern: "%1/%3/%6 - %2".into(),
         ..Default::default()
@@ -178,7 +177,6 @@ fn browser_workflow() -> Result<()> {
     }
     std::fs::write(folder.join("bad.flac"), b"invalid")?;
     let mut app = super::App {
-        recursive: true,
         ..Default::default()
     };
     app.navigate(root);

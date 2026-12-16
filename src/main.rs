@@ -45,7 +45,6 @@ struct App {
     archive: archive::Archive,
     root: PathBuf,
     address: String,
-    recursive: bool,
     browser: Browser,
     songs: Vec<Song>,
     filter: String,
@@ -785,7 +784,6 @@ impl App {
             );
             if ui.button("Open").clicked()
                 || input.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
-                || ui.checkbox(&mut self.recursive, "Subfolders").changed()
             {
                 self.navigate(Path::new(&self.address.clone()))
             }
