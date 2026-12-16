@@ -1,6 +1,6 @@
 use super::*;
 use id3::{frame, TagLike, Version};
-const N: usize = 73;
+const N: usize = 77;
 pub const LABEL: [&str; N] = [
     "Artist",
     "Title",
@@ -75,6 +75,10 @@ pub const LABEL: [&str; N] = [
     "Payment URL",
     "Publisher URL",
     "Custom notes",
+    "Track gain",
+    "Track peak",
+    "Album gain",
+    "Album peak",
 ];
 pub const IDS: [&str; N] = [
     "TPE1",
@@ -150,6 +154,10 @@ pub const IDS: [&str; N] = [
     "WPAY",
     "WPUB",
     ":NOTES",
+    ":REPLAYGAIN_TRACK_GAIN",
+    ":REPLAYGAIN_TRACK_PEAK",
+    ":REPLAYGAIN_ALBUM_GAIN",
+    ":REPLAYGAIN_ALBUM_PEAK",
 ];
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slots<T>([T; N]);
@@ -180,6 +188,10 @@ pub fn field_key(i: usize) -> Option<ItemKey> {
         "TSSE" => EncoderSettings,
         "USLT" => Lyrics,
         "TBPM" => Bpm,
+        ":REPLAYGAIN_TRACK_GAIN" => ReplayGainTrackGain,
+        ":REPLAYGAIN_TRACK_PEAK" => ReplayGainTrackPeak,
+        ":REPLAYGAIN_ALBUM_GAIN" => ReplayGainAlbumGain,
+        ":REPLAYGAIN_ALBUM_PEAK" => ReplayGainAlbumPeak,
         "TDRC" => RecordingDate,
         "COMM" => Comment,
         ":PODCAST" => FlagPodcast,
@@ -282,7 +294,10 @@ fn mp3_value(t: &id3::Tag, id: &str) -> Option<String> {
     if let Some(name) = id.strip_prefix(':') {
         return t
             .extended_texts()
-            .find(|x| x.description == name)
+            .find(|x| {
+                x.description == name
+                    || (name.starts_with("REPLAYGAIN_") && x.description.eq_ignore_ascii_case(name))
+            })
             .map(|x| x.value.clone());
     }
     let c = t.get(id)?.content();
@@ -364,7 +379,18 @@ pub fn write_mp3(p: &Path, j: &Job, cover: Option<&[u8]>) -> Result<()> {
             }
         }
         if let Some(name) = id.strip_prefix(':') {
-            t.remove_extended_text(Some(name), None);
+            if name.starts_with("REPLAYGAIN_") {
+                let names: Vec<_> = t
+                    .extended_texts()
+                    .filter(|x| x.description.eq_ignore_ascii_case(name))
+                    .map(|x| x.description.clone())
+                    .collect();
+                for n in names {
+                    t.remove_extended_text(Some(&n), None);
+                }
+            } else {
+                t.remove_extended_text(Some(name), None);
+            }
             if !value.is_empty() {
                 t.add_frame(frame::ExtendedText {
                     description: name.into(),

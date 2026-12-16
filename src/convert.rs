@@ -238,6 +238,9 @@ fn publish(stage: &Path, dest: &Path, expected: [u8; 32]) -> Result<()> {
 }
 fn convert(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool) -> Result<String> {
     ensure!(!dest.try_exists()?, "Destination exists");
+    render(src, dest, p, stop, false)
+}
+fn render(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool, reuse: bool) -> Result<String> {
     let before = digest(src)?;
     let input = probe(src)?;
     ensure!(
@@ -263,6 +266,26 @@ fn convert(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool) -> Result<Str
             (1..=2).contains(&input.channels),
             "MP3 requires mono or stereo"
         );
+    }
+    if reuse && dest.try_exists()? {
+        ensure!(
+            src.canonicalize()? != dest.canonicalize()? && dest.symlink_metadata()?.is_file(),
+            "Unsafe existing destination"
+        );
+        let old = digest(dest)?;
+        verify(src, dest, p, &input)?;
+        ensure!(
+            digest(src)? == before && digest(dest)? == old,
+            "File changed during verification"
+        );
+        return Ok(format!(
+            "Reused verified output • Source SHA-256 {}\nOutput SHA-256 {}",
+            before
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>(),
+            old.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        ));
     }
     let dir = dest.parent().context("No destination directory")?;
     fs::create_dir_all(dir)?;
@@ -364,25 +387,90 @@ fn verify(src: &Path, stage: &Path, p: &Preset, input: &Stream) -> Result<()> {
     }
     Ok(())
 }
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct Profile {
+    preset: String,
+    folder: String,
+    pattern: String,
+    playlist: bool,
+    reuse: bool,
+}
+fn playlist(base: &Path, jobs: &[(PathBuf, PathBuf)]) -> Result<()> {
+    let mut data = String::from("#EXTM3U\n");
+    for (_, dest) in jobs {
+        let rel = dest
+            .strip_prefix(base)?
+            .to_str()
+            .context("Playlist requires UTF-8")?;
+        ensure!(!rel.contains(['\r', '\n']), "Invalid playlist path");
+        data.push_str("./");
+        data.push_str(rel);
+        data.push('\n');
+    }
+    let path = base.join("GrooveTag.m3u8");
+    if path.try_exists()? {
+        ensure!(
+            path.symlink_metadata()?.is_file() && fs::read(&path)? == data.as_bytes(),
+            "Different playlist exists • choose another folder"
+        );
+        return Ok(());
+    }
+    archive::export(&path, data.as_bytes())
+}
 #[derive(Default)]
 pub struct Converter {
     pub open: bool,
     format: usize,
+    name: String,
+    pattern: String,
+    playlist: bool,
+    reuse: bool,
     path: String,
     pending: Option<Receiver<String>>,
     stop: Arc<AtomicBool>,
     log: Vec<String>,
     report: String,
 }
+#[cfg(test)]
 fn plan(root: &Path, files: &[Song], path: &str, p: &Preset) -> Result<Vec<(PathBuf, PathBuf)>> {
+    layout(root, files, path, p, "", false)
+}
+fn layout(
+    root: &Path,
+    files: &[Song],
+    path: &str,
+    p: &Preset,
+    pattern: &str,
+    reuse: bool,
+) -> Result<Vec<(PathBuf, PathBuf)>> {
     let base = root.join(path);
     ensure!(!path.trim().is_empty(), "Choose an output folder");
     let mut seen = std::collections::HashSet::new();
+    let sources: std::collections::HashSet<_> = files
+        .iter()
+        .filter(|s| s.selected)
+        .map(|s| s.path.as_path())
+        .collect();
     let mut jobs = vec![];
     for s in files.iter().filter(|s| s.selected) {
-        let dest = base.join(s.path.strip_prefix(root)?).with_extension(p.1);
+        let rel = if pattern.trim().is_empty() {
+            s.path.strip_prefix(root)?.to_owned()
+        } else {
+            mask(s, pattern, &mut s.tags.clone(), false, jobs.len() + 1)?
+        };
         ensure!(
-            seen.insert(dest.clone()) && !dest.try_exists()?,
+            rel.components()
+                .all(|c| matches!(c, std::path::Component::Normal(_))),
+            "Invalid relative path"
+        );
+        let dest = base.join(rel).with_extension(p.1);
+        ensure!(
+            !sources.contains(dest.as_path()),
+            "Output overlaps library file • {}",
+            dest.display()
+        );
+        ensure!(
+            seen.insert(dest.clone()) && (reuse || !dest.try_exists()?),
             "Output conflict • {}",
             dest.display()
         );
@@ -417,11 +505,76 @@ impl App {
         if c.path.is_empty() && c.log.is_empty() && !ctx.wants_keyboard_input() {
             c.path = "Converted".into();
         }
+        let profiles = &mut self.browser.prefs.exports;
         dialog(ctx, "convert", "Convert lossless files".into(), |ui| {
             ui.set_width(760.);
             ui.label("Checked FLAC, ALAC, APE or integer PCM tracks • Originals stay in place");
             let busy = c.pending.is_some();
             ui.add_enabled_ui(!busy, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Profile");
+                    ComboBox::from_id_salt("export_profiles")
+                        .selected_text("Load…")
+                        .show_ui(ui, |ui| {
+                            for (name, v) in profiles.iter() {
+                                if ui.button(name).clicked() {
+                                    if let Some(n) = PRESETS.iter().position(|p| p.0 == v.preset) {
+                                        c.format = n;
+                                        c.path = v.folder.clone();
+                                        c.pattern = v.pattern.clone();
+                                        c.reuse = v.reuse;
+                                        c.playlist = v.playlist;
+                                        c.name = name.clone();
+                                    }
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                    ui.add(
+                        TextEdit::singleline(&mut c.name)
+                            .hint_text("Car, phone, home…")
+                            .desired_width(160.),
+                    );
+                    let name = c.name.trim();
+                    if ui
+                        .add_enabled(
+                            !name.is_empty(),
+                            Button::new(if profiles.contains_key(name) {
+                                "Update profile"
+                            } else {
+                                "Save profile"
+                            }),
+                        )
+                        .clicked()
+                    {
+                        profiles.insert(
+                            name.into(),
+                            Profile {
+                                preset: PRESETS[c.format].0.into(),
+                                folder: c.path.clone(),
+                                pattern: c.pattern.clone(),
+                                playlist: c.playlist,
+                                reuse: c.reuse,
+                            },
+                        );
+                    }
+                    if ui
+                        .add_enabled(profiles.contains_key(name), Button::new("Remove profile"))
+                        .clicked()
+                    {
+                        profiles.remove(name);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Path mask");
+                    ui.add(
+                        TextEdit::singleline(&mut c.pattern)
+                            .hint_text("Blank keeps paths • %1/%3/%6 - %2")
+                            .desired_width(330.),
+                    );
+                    ui.checkbox(&mut c.reuse, "Recheck existing");
+                    ui.checkbox(&mut c.playlist, "M3U8 playlist");
+                });
                 ui.horizontal(|ui| {
                     ui.label("Output format");
                     ComboBox::from_id_salt("preset")
@@ -439,14 +592,21 @@ impl App {
             });
             let preset = &PRESETS[c.format];
             ui.label(if preset.1=="mp3"{"Lossy • Mono or stereo, 44.1 or 48 kHz. Compatible tags and first embedded image copied."}else{"Decoded samples must match exactly. Tags depend on format. WAV omits artwork."});
-            ui.label("Subfolders are preserved. Existing files are never overwritten.");
+            ui.label("Existing files are never overwritten. Recheck verifies audio, main tags and cover before reuse.");
             ui.label(if preset.2 == "mp3" {
                 "Required verification • Full decode and second MP3 encode for comparison"
             } else {
                 "Required verification • Exact decoded audio comparison"
             });
             if !busy && c.log.is_empty() {
-                match plan(&self.root, &self.songs, &c.path, preset) {
+                match layout(
+                    &self.root,
+                    &self.songs,
+                    &c.path,
+                    preset,
+                    &c.pattern,
+                    c.reuse,
+                ) {
                     Ok(jobs) => {
                         ScrollArea::vertical()
                             .id_salt("destinations")
@@ -474,16 +634,22 @@ impl App {
                             c.pending = Some(rx);
                             c.stop = Arc::default();
                             let stop = c.stop.clone();
+                            let base = self.root.join(&c.path);
+                            let (reuse, write_list) = (c.reuse, c.playlist);
                             std::thread::spawn(move || {
                                 let mut done = 0;
                                 let total = jobs.len();
-                                for (i, (src, dest)) in jobs.into_iter().enumerate() {
+                                for (i, (src, dest)) in jobs.iter().enumerate() {
                                     if stop.load(Ordering::Acquire) {
                                         break;
                                     }
                                     let _ =
                                         tx.send(format!("{}/{} • {}", i + 1, total, src.display()));
-                                    match convert(&src, &dest, preset, &stop) {
+                                    match if reuse {
+                                        render(src, dest, preset, &stop, true)
+                                    } else {
+                                        convert(src, dest, preset, &stop)
+                                    } {
                                         Ok(checksums) => {
                                             done += 1;
                                             let _ = tx.send(format!(
@@ -496,6 +662,12 @@ impl App {
                                             let _ = tx.send(format!("Skipped • {e:#}"));
                                         }
                                     }
+                                }
+                                if write_list && done == total && !stop.load(Ordering::Acquire) {
+                                    let _ = tx.send(match playlist(&base, &jobs) {
+                                        Ok(()) => "Playlist verified • GrooveTag.m3u8".into(),
+                                        Err(e) => format!("Playlist failed • {e}"),
+                                    });
                                 }
                                 let _ = tx
                                     .send(format!("Finished • {done} of {total} outputs verified"));
@@ -559,7 +731,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn fixture(d: &Path) -> Result<PathBuf> {
+    pub(super) fn fixture(d: &Path) -> Result<PathBuf> {
         let src = d.join("Été.flac");
         ensure!(
             Command::new("ffmpeg")
@@ -704,4 +876,54 @@ fn failed_publication_removes_only_new_output() -> Result<()> {
     assert!(publish(&src, &dest, [0; 32]).is_err());
     assert_eq!(fs::read(dest)?, b"existing");
     Ok(())
+}
+
+#[cfg(test)]
+mod portable_tests {
+    use super::*;
+    #[test]
+    fn relative_playlist_never_replaces_other_lists() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path();
+        let job = [(PathBuf::new(), dir.join("Été/song.mp3"))];
+        playlist(dir, &job)?;
+        playlist(dir, &job)?;
+        assert!(playlist(dir, &[]).is_err());
+        assert_eq!(
+            fs::read_to_string(dir.join("GrooveTag.m3u8"))?,
+            "#EXTM3U\n./Été/song.mp3\n"
+        );
+        Ok(())
+    }
+    #[test]
+    fn portable_reuse_and_gain() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path();
+        let src = tests::fixture(dir)?;
+        let mut song = read(&src)?;
+        song.selected = true;
+        let plan = layout(dir, &[song], "phone", &PRESETS[1], "Music/%2", true)?;
+        let dest = &plan[0].1;
+        assert_eq!(dest, &dir.join("phone/Music/Été.mp3"));
+        let stop = AtomicBool::new(false);
+        convert(&src, dest, &PRESETS[1], &stop)?;
+        let hash = digest(dest)?;
+        assert!(render(&src, dest, &PRESETS[1], &stop, true)?.contains("Reused"));
+        assert!(render(&src, dest, &PRESETS[0], &stop, true).is_err());
+        assert_eq!(digest(dest)?, hash);
+        let list = gain::analyze(vec![read(&src)?, read(dest)?], true)?;
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].tags[75], list[1].tags[75]);
+        for job in list {
+            let before = pcm(&job.dest)?;
+            apply(dir, &job, None)?;
+            assert_eq!(pcm(&job.dest)?, before);
+            let saved = read(&job.dest)?;
+            for i in 73..77 {
+                assert!(!saved.tags[i].is_empty());
+                assert_eq!(job.tags[i], saved.tags[i]);
+            }
+        }
+        Ok(())
+    }
 }

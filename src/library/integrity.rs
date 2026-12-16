@@ -57,6 +57,13 @@ fn audio(p: &Path) -> Result<Audio> {
         p,
         &[],
     )?;
+    // FFprobe appends an empty side-data column when ReplayGain is present.
+    // Normalize only empty trailing separators, retaining all stream properties.
+    let properties = properties
+        .lines()
+        .map(|s| s.trim_end_matches('|'))
+        .collect::<Vec<_>>()
+        .join("\n");
     let count = properties.lines().count();
     ensure!(count > 0, "No audio stream");
     // Hash the original compressed packets as well as a full lossless PCM decode.

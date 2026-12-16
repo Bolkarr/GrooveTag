@@ -152,7 +152,7 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 - [x] Add F10 local identification and opt-in AcoustID suggestions for checked tracks.
 - [ ] Validate AcoustID with a live application key and additional real recordings.
 - [ ] Extend classical music credits and work/movement metadata. Evaluate synchronized LRC lyrics and licensed lyrics providers.
-- [ ] Add ReplayGain analysis and tag management without re-encoding audio.
+- [x] Add ReplayGain analysis and tag management without re-encoding audio.
 - [ ] Design a command-line interface with dry runs, user scripts and a documented plugin interface.
 
 **Acceptance** Identify an untagged test recording with consent, review alternatives, then reproduce the proposed edit with a command-line dry run.
@@ -169,6 +169,12 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 - [x] Compare MP3 packet hashes with a second encode, verify selected metadata and artwork, and export verification reports.
 - [x] Add a trusted checksum baseline and periodic, read-only integrity scans.
 - [x] Compare duplicate recordings across lossless and lossy formats without automatic deletion.
-- [ ] Add portable conversion profiles with relative playlists and incremental export.
+- [x] Add portable conversion profiles with relative playlists and incremental export.
 
 See [the feature review](FEATURE-REVIEW.md) for further proposals and acceptance criteria.
+
+## Follow-up after 1.3 RC 1
+
+- [ ] Add an optional cover size limit with independent picture verification.
+- [ ] Queue multiple export profiles and support filesystems without hard links.
+- [ ] Add album grouping for multi-album gain scans and analysis cancellation.

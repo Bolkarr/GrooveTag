@@ -4,6 +4,7 @@ mod classic;
 mod convert;
 mod discogs;
 mod editor;
+mod gain;
 mod lyrics;
 mod matching;
 mod media;
@@ -35,6 +36,7 @@ struct App {
     protection: protection::Panel,
     updater: updater::Updater,
     converter: convert::Converter,
+    gain: gain::Panel,
     guide: bool,
     player: media::Player,
     archive: archive::Archive,
@@ -654,6 +656,7 @@ impl eframe::App for App {
             || self.archive.open
             || self.guide
             || self.converter.open
+            || self.gain.open
             || self.protection.open
             || self.recognition.open
             || self.player.open
@@ -822,6 +825,7 @@ impl eframe::App for App {
         self.archive_dialog(ctx);
         self.media_dialog(ctx);
         self.conversion_dialog(ctx);
+        self.gain_dialog(ctx);
         self.protection_dialog(ctx);
         self.identify_dialog(ctx);
         if self.guide {

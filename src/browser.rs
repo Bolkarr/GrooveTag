@@ -37,6 +37,7 @@ const TAG: [usize; 16] = [0, 0, 2, 1, 3, 4, 5, 0, 0, 0, 6, 7, 8, 9, 0, 0];
 pub struct Prefs {
     pub auto_update: bool,
     pub undo: Vec<Undo>,
+    pub exports: std::collections::BTreeMap<String, convert::Profile>,
     pub profiles: [std::collections::BTreeMap<String, String>; 2],
     pub history: [Vec<String>; 2],
     pub last: PathBuf,
@@ -60,6 +61,7 @@ impl Default for Prefs {
         Self {
             undo: vec![],
             auto_update: true,
+            exports: Default::default(),
             profiles: Default::default(),
             history: Default::default(),
             last: PathBuf::new(),
@@ -1096,6 +1098,10 @@ impl App {
                     .clicked()
                 {
                     self.protection.show(&self.root);
+                    ui.close_menu();
+                }
+                if ui.button("ReplayGain…").clicked() {
+                    self.gain.open = true;
                     ui.close_menu();
                 }
                 if ui.button("Convert lossless files…").clicked() {
