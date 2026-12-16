@@ -10,7 +10,8 @@ use std::{
 const API: &str = "https://api.github.com/repos/Bolkarr/GrooveTag/releases?per_page=30";
 #[derive(Default)]
 pub struct Updater {
-    pending: Option<Receiver<Result<Option<Version>>>>,
+    pending: Option<Receiver<Result<Option<(Version, [u8; 32])>>>>,
+    installed_hash: Option<[u8; 32]>,
     pub status: String,
     pub installed: bool,
     path: Option<PathBuf>,
@@ -133,11 +134,11 @@ fn install(
 }
 #[cfg(test)]
 use sha2::Digest;
-fn check(path: &Path) -> Result<Option<Version>> {
+fn check(path: &Path) -> Result<Option<(Version, [u8; 32])>> {
     let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
     check_version(path, current)
 }
-fn check_version(path: &Path, current: Version) -> Result<Option<Version>> {
+fn check_version(path: &Path, current: Version) -> Result<Option<(Version, [u8; 32])>> {
     let original = digest(path)?;
     let resp = curl().args(["--max-filesize", "4194304", API]).output()?;
     ensure!(resp.status.success(), "GitHub unavailable");
@@ -157,7 +158,16 @@ fn check_version(path: &Path, current: Version) -> Result<Option<Version>> {
         "Update download failed"
     );
     install(path, file, hash, original)?;
-    Ok(Some(version))
+    let installed = digest(path)?;
+    ensure!(
+        installed
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+            == hash,
+        "Installed AppImage checksum mismatch"
+    );
+    Ok(Some((version, installed)))
 }
 fn correct(path: &Path, current: &Version) -> Result<Option<PathBuf>> {
     let Some(old) = path
@@ -197,6 +207,37 @@ impl Updater {
         }
     }
 
+    pub fn restart(&self, root: &Path) -> Result<()> {
+        let path = self
+            .path
+            .clone()
+            .or_else(image)
+            .context("AppImage unavailable")?;
+        ensure!(
+            path.symlink_metadata()?.is_file() && Some(digest(&path)?) == self.installed_hash,
+            "Updated AppImage changed. Restart cancelled."
+        );
+        let mut command = Command::new(&path);
+        for key in ["APPIMAGE", "APPDIR", "GROOVETAG_IMAGE", "ARGV0", "OWD"] {
+            command.env_remove(key);
+        }
+        if let (Some(dir), Some(paths)) = (
+            std::env::var_os("APPDIR"),
+            std::env::var_os("LD_LIBRARY_PATH"),
+        ) {
+            command.env(
+                "LD_LIBRARY_PATH",
+                std::env::join_paths(
+                    std::env::split_paths(&paths).filter(|p| !p.starts_with(&dir)),
+                )?,
+            );
+        }
+        command
+            .arg(root)
+            .spawn()
+            .context("Cannot restart updated AppImage")?;
+        Ok(())
+    }
     pub fn start(&mut self) {
         let Some(path) = self.path.clone().or_else(image) else {
             return;
@@ -214,7 +255,8 @@ impl Updater {
     pub fn poll(&mut self, ctx: &eg::Context) {
         let Some(rx) = &self.pending else { return };
         self.status = match rx.try_recv() {
-            Ok(Ok(Some(v))) => {
+            Ok(Ok(Some((v, hash)))) => {
+                self.installed_hash = Some(hash);
                 self.installed = true;
                 format!("Updated to {v} • Restart when ready")
             }
@@ -300,7 +342,7 @@ fn live_appimage_upgrade() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let path = tmp.path().join("Test.AppImage");
     fs::copy(src, &path)?;
-    let version = check_version(&path, Version::parse("0.9.0-alpha.1")?)?
+    let (version, _) = check_version(&path, Version::parse("0.9.0-alpha.1")?)?
         .context("No compatible download")?;
     eprintln!("Installed verified {version} in temporary directory");
     assert_eq!(check_version(&path, version)?, None);
@@ -320,5 +362,31 @@ fn versioned_filename_is_corrected_without_overwriting() -> Result<()> {
     assert!(correct(&old, &current).is_err());
     assert_eq!(fs::read(&new)?, b"\x7fELF1234AI\x02");
     assert!(correct(&custom, &current)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn restart_rechecks_image_and_passes_album_folder() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("updated image");
+    let root = temp.path().join("album path");
+    fs::create_dir(&root)?;
+    fs::write(&path, "#!/bin/sh\necho ready > \"$1/started\"\n")?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
+    let updater = Updater {
+        path: Some(path.clone()),
+        installed_hash: Some(digest(&path)?),
+        ..Default::default()
+    };
+    updater.restart(&root)?;
+    for _ in 0..100 {
+        if root.join("started").exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(root.join("started").exists());
+    fs::write(path, "changed")?;
+    assert!(updater.restart(&root).is_err());
     Ok(())
 }

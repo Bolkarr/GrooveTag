@@ -202,3 +202,13 @@ See [the feature review](FEATURE-REVIEW.md) for further proposals and acceptance
 - [x] Verify separate per-stream packet and PCM hashes. Test changes to a secondary audio stream.
 - [x] Default F9 imports to off. Compare local and provider values and keep cover choice separate.
 - [x] Label track reorder controls, add resizing, request parent-centered placement and hide the successful rename path.
+
+## 1.4.3 artwork and online writes
+
+- [x] Offer restart after verified AppImage installation.
+- [x] Resize both F9 panes and compare covers with dimensions and byte sizes.
+- [x] Draw reorder arrows and remove duplicate title tooltips.
+- [x] Run parallel F9 writes, show each stage and retain progress until Close.
+- [x] Clean up completed online backups and preserve interrupted batches.
+- [x] Refresh checked tracks and displayed covers after saving.
+- [x] Copy covers between the folder and checked files.

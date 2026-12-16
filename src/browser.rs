@@ -306,6 +306,12 @@ impl App {
                 let previous = self.browser.focus.clone();
                 self.install(w.root.clone(), songs, skipped);
                 if last.is_some() {
+                    if !self.recheck.is_empty() {
+                        for song in &mut self.songs {
+                            song.selected = self.recheck.contains(&song.path);
+                        }
+                    }
+                    self.recheck.clear();
                     if let Some(i) = self
                         .songs
                         .iter()

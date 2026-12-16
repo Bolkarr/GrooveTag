@@ -303,6 +303,15 @@ pub fn validate(root: &Path, jobs: &[Job]) -> Result<()> {
     Ok(())
 }
 pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
+    apply_progress(root, j, cover, |_| {})
+}
+pub fn apply_progress(
+    root: &Path,
+    j: &Job,
+    cover: Option<&[u8]>,
+    step: impl Fn(u8),
+) -> Result<Undo> {
+    step(1);
     preflight(root, std::slice::from_ref(j), cover)?;
     validate(root, std::slice::from_ref(j))?;
     let src = &j.song.path;
@@ -322,6 +331,7 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
         "Backup verification failed"
     );
     let backup_stamp = stamp(&backup)?;
+    step(2);
     let parent = j.dest.parent().unwrap();
     fs::create_dir_all(parent)?;
     let tmp = tempfile::tempdir_in(parent)?;
@@ -439,6 +449,7 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
             );
         }
     }
+    step(3);
     let verified = integrity::synced(&stage)?;
     if j.target.is_some() || j.tags != j.song.tags || cover.is_some() {
         integrity::verify_audio(&backup, &stage)
@@ -451,6 +462,7 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
         "Backup changed during verification"
     );
     validate(root, std::slice::from_ref(j))?;
+    step(4);
     integrity::install(&stage, src, &j.dest, verified)?;
     Ok(Undo {
         original: src.clone(),
@@ -462,6 +474,21 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
     })
 }
 impl Undo {
+    pub fn discard_verified(&self, dir: &Path) -> Result<()> {
+        ensure!(
+            self.backup.starts_with(dir)
+                && stamp(&self.backup)? == self.backup_stamp
+                && stamp(&self.dest)? == self.version,
+            "File changed since verification"
+        );
+        fs::remove_file(&self.backup)?;
+        for parent in self.backup.ancestors().skip(1) {
+            if parent == dir || fs::remove_dir(parent).is_err() {
+                break;
+            }
+        }
+        Ok(())
+    }
     pub fn destination(&self) -> &Path {
         &self.dest
     }

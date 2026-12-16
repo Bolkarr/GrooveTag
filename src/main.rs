@@ -86,6 +86,9 @@ struct App {
     image_path: String,
     jobs: Vec<Job>,
     writing: Option<Batch>,
+    progress: Vec<(PathBuf, u8)>,
+    recheck: std::collections::HashSet<PathBuf>,
+    export_art: Option<(String, String)>,
     undo: Vec<Undo>,
     undo_dialog: bool,
 }
@@ -290,6 +293,10 @@ impl App {
         Ok(jobs)
     }
     fn save(&mut self) -> Result<()> {
+        self.start_batch(false)
+    }
+    fn start_batch(&mut self, cleanup: bool) -> Result<()> {
+        ensure!(self.writing.is_none(), "A write is already in progress");
         let jobs = std::mem::take(&mut self.jobs);
         validate(&self.root, &jobs)?;
         preflight(&self.root, &jobs, self.cover.as_deref())?;
@@ -305,102 +312,175 @@ impl App {
         let total = jobs.len();
         let (send, receive) = channel();
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.progress = jobs.iter().map(|j| (j.dest.clone(), 0)).collect();
         let flag = stop.clone();
+
+        let journal_path = journal.clone();
         std::thread::Builder::new()
             .name("verified-writes".into())
             .spawn(move || {
-                for j in jobs {
-                    if flag.load(std::sync::atomic::Ordering::Acquire) {
-                        break;
-                    }
-                    if send.send(WriteEvent::Start(j.song.path.clone())).is_err() {
-                        return;
-                    }
-                    match apply(&root, &j, cover.as_deref()) {
-                        Ok(undo) => {
-                            if send.send(WriteEvent::Saved(undo)).is_err() {
-                                return;
+                use std::sync::atomic::{AtomicUsize, Ordering};
+                let next = AtomicUsize::new(0);
+                let count = std::thread::available_parallelism()
+                    .map_or(1, usize::from)
+                    .min(if cleanup { 4 } else { 1 })
+                    .min(total);
+                std::thread::scope(|scope| {
+                    for _ in 0..count {
+                        scope.spawn(|| loop {
+                            if flag.load(Ordering::Acquire) {
+                                break;
                             }
-                        }
-                        Err(e) => {
-                            let mut msg = format!("{} • {e:#}", j.song.path.display());
-                            let report = journal.with_extension("error.txt");
-                            match archive::export(&report, msg.as_bytes()) {
-                                Ok(()) => msg
-                                    .push_str(&format!("\nDetails saved to {}", report.display())),
-                                Err(err) => {
-                                    msg.push_str(&format!("\nCould not save error report: {err}"))
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(j) = jobs.get(i) else { break };
+                            let result = apply_progress(&root, j, cover.as_deref(), |stage| {
+                                let _ = send.send(WriteEvent::Step(i, stage));
+                            });
+                            let event = match result {
+                                Ok(u) => WriteEvent::Saved(i, u),
+                                Err(e) => {
+                                    flag.store(true, Ordering::Release);
+                                    let mut msg = format!("{} • {e:#}", j.song.path.display());
+                                    let report = journal.with_extension(format!("{i}.error.txt"));
+                                    if archive::export(&report, msg.as_bytes()).is_ok() {
+                                        msg.push_str(&format!(
+                                            "\nDetails saved to {}",
+                                            report.display()
+                                        ));
+                                    }
+                                    WriteEvent::Failed(i, msg)
                                 }
+                            };
+                            if send.send(event).is_err() {
+                                break;
                             }
-                            let _ = send.send(WriteEvent::Failed(msg));
-                            return;
-                        }
+                        });
                     }
-                }
+                });
                 let _ = send.send(WriteEvent::Done);
             })?;
         self.writing = Some(Batch {
             receive,
             stop,
             total,
-            current: Default::default(),
             completed: 0,
+            errors: vec![],
+            saved: vec![],
+            cleanup,
+            journal: journal_path,
         });
         Ok(())
     }
     fn poll_batch(&mut self) {
-        let Some(batch) = self.writing.as_mut() else {
+        let Some(b) = self.writing.as_mut() else {
             return;
         };
-        let status = loop {
-            use std::sync::mpsc::TryRecvError;
-            match batch.receive.try_recv() {
-                Ok(WriteEvent::Start(p)) => batch.current = p,
-                Ok(WriteEvent::Saved(u)) => {
-                    if batch.completed == 0 {
-                        self.undo.clear();
-                    }
-                    batch.completed += 1;
-                    self.undo.push(u);
+        loop {
+            match b.receive.try_recv() {
+                Ok(WriteEvent::Step(i, n)) => self.progress[i].1 = n,
+                Ok(WriteEvent::Saved(i, u)) => {
+                    self.progress[i].1 = 5;
+                    b.completed += 1;
+                    b.saved.push(u);
                 }
-                Ok(WriteEvent::Failed(message)) => {
-                    if self.web.is_none() {
-                        self.write_failure = Some(message.clone());
-                    }
-                    break format!(
-                        "Stopped after {} verified files • {message}",
-                        batch.completed
-                    );
+                Ok(WriteEvent::Failed(i, msg)) => {
+                    self.progress[i].1 = 6;
+                    b.errors.push(msg);
                 }
-                Ok(WriteEvent::Done) => {
-                    break format!(
-                        "{} and verified {} of {} files • Originals in .groovetag-backups",
-                        if batch.completed == batch.total {
-                            "Saved"
-                        } else {
-                            "Stopped"
-                        },
-                        batch.completed,
-                        batch.total
-                    )
-                }
-                Err(TryRecvError::Empty) => return,
-                Err(TryRecvError::Disconnected) => {
-                    break format!(
-                        "Save interrupted after {} files. Check backups.",
-                        batch.completed
-                    )
+                Ok(WriteEvent::Done) => break,
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(_) => {
+                    b.errors.push("Save interrupted. Check backups.".into());
+                    break;
                 }
             }
-        };
-        self.writing = None;
+        }
+        let mut b = self.writing.take().unwrap();
+        let mut status = format!("{} of {} verified", b.completed, b.total);
+        self.recheck = self
+            .songs
+            .iter()
+            .filter(|s| s.selected)
+            .map(|s| s.path.clone())
+            .collect();
+        for u in &b.saved {
+            self.recheck.remove(u.origin());
+            self.recheck.insert(u.destination().to_owned());
+            if self.browser.focus.as_deref() == Some(u.origin()) {
+                self.browser.focus = Some(u.destination().to_owned());
+            }
+        }
+        if !self
+            .browser
+            .focus
+            .as_ref()
+            .is_some_and(|p| self.recheck.contains(p))
+        {
+            self.browser.focus = self.progress.iter().find(|r| r.1 == 5).map(|r| r.0.clone());
+        }
+        if b.cleanup && b.completed == b.total && b.errors.is_empty() {
+            let dir = b.journal.parent().unwrap();
+            if let Err(e) = b
+                .saved
+                .iter()
+                .try_for_each(|u| u.discard_verified(dir))
+                .and_then(|_| Ok(fs::remove_file(&b.journal)?))
+            {
+                b.errors.push(format!("Backup cleanup incomplete • {e}"));
+            } else {
+                let _ = fs::remove_dir(dir);
+            }
+        } else if !b.saved.is_empty() {
+            self.undo = b.saved;
+            status.push_str(" • Originals in .groovetag-backups");
+        }
+        if !b.errors.is_empty() {
+            status.push_str(&format!(" • {}", b.errors.join("\n")));
+            if self.web.is_none() {
+                self.write_failure = Some(status.clone());
+            }
+        }
         self.refresh_written();
         self.status = status;
     }
+    fn progress_rows(&self, ui: &mut Ui, height: f32) {
+        ScrollArea::vertical()
+            .max_height(height.max(80.))
+            .show(ui, |ui| {
+                for (path, step) in &self.progress {
+                    ui.horizontal(|ui| {
+                        let width = ui.available_width() * 0.49;
+                        ui.add_sized(
+                            [width, 21.],
+                            Label::new(path.file_name().unwrap_or_default().to_string_lossy())
+                                .truncate(),
+                        )
+                        .on_hover_text(path.display().to_string());
+                        let label = match step {
+                            0 if self.writing.is_some() => "Waiting",
+                            1 => "Backing up",
+                            2 => "Writing",
+                            3 => "Checking audio",
+                            4 => "Installing",
+                            5 => "Verified",
+                            6 => "Failed",
+                            _ => "Stopped",
+                        };
+                        ui.add(
+                            ProgressBar::new(if *step > 5 { 0. } else { *step as f32 / 5. })
+                                .text(label),
+                        );
+                    });
+                }
+            });
+        if let Some(b) = &self.writing {
+            if ui.button("Stop after active files").clicked() {
+                b.stop.store(true, std::sync::atomic::Ordering::Release);
+            }
+        }
+    }
     fn batch_progress(&self, ctx: &eg::Context) {
-        let Some(b) = &self.writing else {
-            return;
-        };
+        let Some(b) = &self.writing else { return };
         ctx.request_repaint_after(std::time::Duration::from_millis(70));
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -409,13 +489,7 @@ impl App {
         dialog(ctx, "progress", "Saving and verifying files".into(), |ui| {
             ui.set_width(490.);
             ui.label(format!("{} of {} verified", b.completed, b.total));
-            ui.add(ProgressBar::new(b.completed as f32 / b.total as f32));
-            ui.add(Label::new(b.current.display().to_string()).truncate());
-            if b.stop.load(std::sync::atomic::Ordering::Acquire) {
-                ui.label("Stopping after the current file…");
-            } else if ui.button("Stop after current file").clicked() {
-                b.stop.store(true, std::sync::atomic::Ordering::Release);
-            }
+            self.progress_rows(ui, ctx.screen_rect().height() * 0.55);
         });
     }
     fn revert(&mut self) -> Result<()> {
@@ -467,6 +541,38 @@ impl App {
                     ));
                 }
             });
+    }
+    fn copy_art(&mut self, ctx: &eg::Context, name: &str) -> Result<()> {
+        let path = Path::new(name);
+        ensure!(
+            path.file_name() == Some(path.as_os_str()),
+            "Choose a filename without directories"
+        );
+        let format = match image::ImageFormat::from_path(path)? {
+            f @ (image::ImageFormat::Jpeg | image::ImageFormat::Png) => f,
+            _ => anyhow::bail!("Use .jpg or .png"),
+        };
+        let mut bytes = match &self.cover {
+            Some(v) => v.clone(),
+            None => artwork(
+                self.browser
+                    .focus
+                    .as_deref()
+                    .context("Select a file first")?,
+            )?,
+        };
+        if image::guess_format(&bytes)? != format {
+            let mut out = std::io::Cursor::new(Vec::new());
+            decode_cover(&bytes)?.to_rgb8().write_to(&mut out, format)?;
+            bytes = out.into_inner();
+        }
+        let tex = texture(ctx, &bytes)?;
+        archive::export(&self.root.join(name), &bytes)
+            .context("Choose a new, writable filename")?;
+        self.browser.folder_tex = Some(tex);
+        self.browser.folder_bytes = Some(bytes);
+        self.browser.prefs.hide_folder = false;
+        Ok(())
     }
     fn panels(&mut self, ui: &mut Ui, ctx: &eg::Context) {
         if !self.browser.prefs.collapsed {
@@ -524,13 +630,11 @@ impl App {
                                 ui.small(t.name());
                                 ui.horizontal(|ui| {
                                     if ui
-                                        .button("Embed")
-                                        .on_hover_text("Queue for checked files")
+                                        .button("To files…")
+                                        .on_hover_text("Embed folder art in checked tracks")
                                         .clicked()
                                     {
-                                        self.texture = self.browser.folder_tex.clone();
-                                        self.cover = self.browser.folder_bytes.clone();
-                                        self.browser.prefs.hide_file = false;
+                                        self.folder_to_files();
                                     }
                                     if ui
                                         .button("Save")
@@ -599,6 +703,9 @@ impl App {
                                     self.compare_art = true;
                                 }
                                 ui.small(tex.name());
+                                if ui.button("To folder…").clicked() {
+                                    self.export_art = Some(("Cover.jpg".into(), String::new()));
+                                }
                             } else {
                                 ui.add_sized([160., 50.], Label::new("Drop a JPG or PNG"));
                             }
@@ -694,11 +801,15 @@ impl eframe::App for App {
         }
     }
     fn update(&mut self, ctx: &eg::Context, _: &mut eframe::Frame) {
+        if self.writing.is_some() && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+        }
         self.poll_batch();
         self.updater.poll(ctx);
         self.player.poll(ctx);
         let busy = self.web.is_some() || self.compare_art;
-        let modal = self.write_failure.is_some()
+        let modal = self.export_art.is_some()
+            || self.write_failure.is_some()
             || self.writing.is_some()
             || self.archive.open
             || self.guide
@@ -796,6 +907,18 @@ impl eframe::App for App {
             ui.horizontal_wrapped(|ui| {
                 if self.updater.installed {
                     ui.strong(&self.updater.status);
+                    if ui
+                        .add_enabled(
+                            !busy && !modal && !self.scanning(),
+                            Button::new("Restart now"),
+                        )
+                        .clicked()
+                    {
+                        match self.updater.restart(&self.root) {
+                            Ok(()) => ctx.send_viewport_cmd(ViewportCommand::Close),
+                            Err(e) => self.updater.status = format!("{e:#}"),
+                        }
+                    }
                 }
                 self.status_bar(ui)
             });
@@ -866,6 +989,31 @@ impl eframe::App for App {
                 ui.add_enabled_ui(!modal && !busy && !self.scanning(), |ui| self.table(ui));
             });
         self.dialogs(ctx);
+        if let Some((mut name, mut error)) = self.export_art.take() {
+            dialog(ctx, "export-art", "Copy file art to folder".into(), |ui| {
+                ui.set_width(320.);
+                ui.label("New filename (.jpg or .png)");
+                ui.text_edit_singleline(&mut name);
+                if !error.is_empty() {
+                    ui.colored_label(ui.visuals().error_fg_color, &error);
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Cancel").clicked() {
+                        return;
+                    }
+                    if ui.button("Save").clicked() {
+                        match self.copy_art(ctx, &name) {
+                            Ok(()) => {
+                                self.status = format!("Saved {name}");
+                                return;
+                            }
+                            Err(e) => error = format!("{e:#}"),
+                        }
+                    }
+                    self.export_art = Some((name, error));
+                });
+            });
+        }
         if self.web.is_none() {
             self.batch_progress(ctx);
         }
@@ -1138,9 +1286,9 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
 }
 
 enum WriteEvent {
-    Start(PathBuf),
-    Saved(Undo),
-    Failed(String),
+    Step(usize, u8),
+    Saved(usize, Undo),
+    Failed(usize, String),
     Done,
 }
 struct Batch {
@@ -1148,5 +1296,8 @@ struct Batch {
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     total: usize,
     completed: usize,
-    current: PathBuf,
+    saved: Vec<Undo>,
+    errors: Vec<String>,
+    cleanup: bool,
+    journal: PathBuf,
 }

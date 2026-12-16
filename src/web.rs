@@ -43,6 +43,8 @@ pub struct Web {
     local: Vec<Song>,
     current: usize,
     split: f32,
+    side: f32,
+    local_cover: Option<(PathBuf, Option<TextureHandle>)>,
     origin: Option<Pos2>,
     expanded: bool,
     fields: [bool; matching::IMPORT.len()],
@@ -53,9 +55,43 @@ pub struct Web {
     review: Vec<Job>,
     staged: Option<Vec<u8>>,
     saving: bool,
+    folder: bool,
     apply: bool,
     accept: bool,
     close: bool,
+}
+fn arrow(ui: &mut Ui, up: bool, enabled: bool) -> Response {
+    let r = ui.add_enabled(enabled, Button::new("").min_size(vec2(24., 20.)));
+    let dy = if up { -5. } else { 5. };
+    ui.painter().arrow(
+        r.rect.center() - vec2(0., dy),
+        vec2(0., dy * 2.),
+        Stroke::new(1.6_f32, ui.style().interact(&r).fg_stroke.color),
+    );
+    r
+}
+fn art_cell(ui: &mut Ui, width: f32, t: Option<&TextureHandle>) {
+    ui.allocate_ui_with_layout(vec2(width, 125.), Layout::top_down(Align::Center), |ui| {
+        preview(ui, t, width.min(108.))
+    });
+}
+fn cache_art(
+    cache: &mut Option<(PathBuf, Option<TextureHandle>)>,
+    song: Option<&Song>,
+    ctx: &eg::Context,
+) {
+    if cache.as_ref().map(|v| &v.0) != song.map(|s| &s.path) {
+        *cache = song.map(|s| {
+            (
+                s.path.clone(),
+                if s.art {
+                    artwork(&s.path).and_then(|v| texture(ctx, &v)).ok()
+                } else {
+                    None
+                },
+            )
+        });
+    }
 }
 fn comparison_cell(ui: &mut Ui, value: &str, width: f32, changed: bool) {
     let label = if value.is_empty() {
@@ -332,15 +368,40 @@ impl Web {
         let release = &mut self.rows[index];
         let tracks = &mut release.tracks;
         if tracks.is_empty() {
+            if !self.audit {
+                let local = self.local.first();
+                cache_art(&mut self.local_cover, local, ui.ctx());
+                ui.columns(2, |cols| {
+                    cols[0].vertical_centered(|ui| {
+                        ui.strong("Current file");
+                        if let Some(s) = local {
+                            ui.label(s.path.file_name().unwrap_or_default().to_string_lossy());
+                        }
+                        preview(
+                            ui,
+                            self.local_cover.as_ref().and_then(|v| v.1.as_ref()),
+                            90.,
+                        );
+                    });
+                    cols[1].vertical_centered(|ui| {
+                        ui.strong("Online release");
+                        preview(ui, self.picture.as_ref().map(|v| &v.1), 90.);
+                    });
+                });
+            }
             ui.label("Choose Load selected album tracks to compare tags, or download artwork for a cover-only update.");
             return;
         }
         let n = tracks.len();
         self.current = self.current.min(n - 1);
+        let full = ui.available_width();
+        if self.side == 0. {
+            self.side = 0.39;
+        }
         let track_width = if self.audit {
             ui.available_width()
         } else {
-            (ui.available_width() * 0.39).max(245.)
+            (full * self.side).clamp(185., (full - 390.).max(185.))
         };
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(
@@ -357,15 +418,13 @@ impl Web {
                         .show(ui, |ui| {
                             for (i, t) in tracks.iter().enumerate() {
                                 ui.horizontal(|ui| {
-                                    if ui
-                                        .add_enabled(i > 0, Button::new("Up"))
+                                    if arrow(ui, true, i > 0)
                                         .on_hover_text("Move online track up in list order")
                                         .clicked()
                                     {
                                         swap = Some((i, i - 1));
                                     }
-                                    if ui
-                                        .add_enabled(i + 1 < n, Button::new("Down"))
+                                    if arrow(ui, false, i + 1 < n)
                                         .on_hover_text("Move online track down in list order")
                                         .clicked()
                                     {
@@ -384,7 +443,6 @@ impl Web {
                                                 .selected(self.current == i)
                                                 .truncate(),
                                         )
-                                        .on_hover_text(&text)
                                         .clicked()
                                     {
                                         self.current = i;
@@ -401,7 +459,21 @@ impl Web {
             if self.audit {
                 return;
             }
-            ui.separator();
+            let (rect, drag) = ui.allocate_exact_size(vec2(12., height), Sense::drag());
+            let drag = drag.on_hover_cursor(CursorIcon::ResizeHorizontal);
+            if drag.dragged() {
+                self.side = ((track_width + drag.drag_delta().x) / full).clamp(0.1, 0.9);
+            }
+            ui.painter().vline(
+                rect.center().x,
+                rect.y_range(),
+                ui.visuals().widgets.noninteractive.bg_stroke,
+            );
+            ui.painter().rect_filled(
+                Rect::from_center_size(rect.center(), vec2(5., 60.)),
+                2.,
+                ui.visuals().text_color(),
+            );
             ui.vertical(|ui| {
                 let mut matches = self.local.iter().enumerate().filter(|(j, s)| {
                     self.mapping.index(s, *j, tracks, self.skip).ok() == Some(self.current)
@@ -410,6 +482,7 @@ impl Web {
                     .next()
                     .map(|(_, s)| s)
                     .filter(|_| matches.next().is_none());
+                cache_art(&mut self.local_cover, song, ui.ctx());
                 let filename = song
                     .and_then(|s| s.path.file_name())
                     .map(|s| s.to_string_lossy())
@@ -428,9 +501,17 @@ impl Web {
                             .spacing(vec2(6., 4.))
                             .show(ui, |ui| {
                                 ui.strong("Tag");
-                                ui.strong("Current file");
-                                ui.strong("Online release")
-                                    .on_hover_text("Missing values never erase existing tags.");
+                                ui.add_sized(
+                                    [column, 22.],
+                                    Label::new(RichText::new("Current file").strong())
+                                        .halign(Align::Center),
+                                );
+                                ui.add_sized(
+                                    [column, 22.],
+                                    Label::new(RichText::new("Online release").strong())
+                                        .halign(Align::Center),
+                                )
+                                .on_hover_text("Missing values never erase existing tags.");
                                 ui.end_row();
                                 for (slot, key) in matching::IMPORT.iter().copied().enumerate() {
                                     ui.checkbox(&mut self.fields[slot], LABEL[key])
@@ -453,6 +534,14 @@ impl Web {
                                     }
                                     ui.end_row();
                                 }
+                                ui.strong("Cover art");
+                                art_cell(
+                                    ui,
+                                    column,
+                                    self.local_cover.as_ref().and_then(|v| v.1.as_ref()),
+                                );
+                                art_cell(ui, column, self.picture.as_ref().map(|v| &v.1));
+                                ui.end_row();
                                 if self.expanded {
                                     for (i, label) in LABEL.iter().enumerate() {
                                         if matching::IMPORT.contains(&i) {
@@ -480,15 +569,26 @@ impl Web {
         }
         if !self.review.is_empty() {
             ui.heading(format!("Review {} files", self.review.len()));
+            ui.label(&self.status);
             if self.staged.is_some() {
                 ui.horizontal(|ui| {
                     preview(ui, self.picture.as_ref().map(|p| &p.1), 92.);
                     ui.label("Embed new front cover");
                 });
             }
-            ui.label("Each original is backed up and each audio stream verified.");
+            ui.label("After all files pass verification, temporary backups are deleted. This online edit cannot be undone.");
             ui.horizontal(|ui| {
-                if ui.button("Back to search").clicked() {
+                if ui
+                    .button(if self.folder {
+                        "Cancel"
+                    } else {
+                        "Back to search"
+                    })
+                    .clicked()
+                {
+                    if self.folder {
+                        self.close = true;
+                    }
                     self.review.clear();
                     self.staged = None;
                 }
@@ -833,14 +933,18 @@ impl Web {
             ui.visuals().text_color(),
         );
         let selected = self.choice;
+        let separate = self.audit;
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(
-                vec2(width - 145., details),
+                vec2(if separate { width - 145. } else { width }, details),
                 Layout::top_down(Align::Min),
                 |ui| {
                     self.compare(ui, details);
                 },
             );
+            if !separate {
+                return;
+            }
             ui.vertical(|ui| {
                 ui.strong("Cover art");
                 if let Some((_, t)) = &self.picture {
@@ -856,6 +960,15 @@ impl Web {
         ui.separator();
         if !self.audit {
             ui.horizontal_wrapped(|ui| {
+                if !separate
+                    && selected.is_some()
+                    && self.picture.is_none()
+                    && ui
+                        .add_enabled(active, Button::new("Download cover"))
+                        .clicked()
+                {
+                    fetch_art = true;
+                }
                 let mut all = self.fields.iter().all(|v| *v);
                 if ui
                     .checkbox(&mut all, "All tags")
@@ -963,6 +1076,31 @@ impl Web {
 }
 
 impl App {
+    pub fn folder_to_files(&mut self) {
+        let (Some(bytes), Some(tex)) = (&self.browser.folder_bytes, &self.browser.folder_tex)
+        else {
+            return;
+        };
+        let mut w = Web {
+            folder: true,
+            picture: Some((bytes.clone(), tex.clone())),
+            staged: Some(bytes.clone()),
+            ..Default::default()
+        };
+        for s in self.songs.iter().filter(|s| s.selected) {
+            w.review.push(Job {
+                target: None,
+                dest: s.path.clone(),
+                song: s.clone(),
+                tags: s.tags.clone(),
+            });
+        }
+        if w.review.is_empty() {
+            self.status = "Check tracks to receive folder artwork".into();
+            return;
+        }
+        self.web = Some(w);
+    }
     pub fn open_web(&mut self) {
         if self.scanning() {
             self.status = "Wait for the folder scan to finish".into();
@@ -1057,7 +1195,9 @@ impl App {
             web.selected,
             time(web.seconds)
         );
-        let title = if web.audit {
+        let title = if web.folder {
+            "Embed folder artwork".into()
+        } else if web.audit {
             "Find album artwork".to_owned()
         } else {
             title
@@ -1083,15 +1223,11 @@ impl App {
                         if let Some(b) = &self.writing {
                             child.send_viewport_cmd(ViewportCommand::CancelClose);
                             ui.heading(format!("{} of {} verified", b.completed, b.total));
-                            ui.label(b.current.display().to_string());
-                            ui.add(ProgressBar::new(b.completed as f32 / b.total as f32));
-                            if ui.button("Stop after current file").clicked() {
-                                b.stop.store(true, std::sync::atomic::Ordering::Release);
-                            }
+                            self.progress_rows(ui, ui.available_height() - 55.);
                             ctx.request_repaint_after(std::time::Duration::from_millis(100));
                         } else {
-                            ui.heading("Write report");
-                            ui.label(&self.status);
+                            ui.heading(&self.status);
+                            self.progress_rows(ui, ui.available_height() - 55.);
                             if ui.button("Close").clicked()
                                 || child.input(|i| i.viewport().close_requested())
                             {
@@ -1150,7 +1286,7 @@ impl App {
             self.jobs = std::mem::take(&mut web.review);
             let previous = std::mem::replace(&mut self.cover, web.staged.take());
             let old_tab = std::mem::replace(&mut self.tab, 3);
-            let result = self.save();
+            let result = self.start_batch(true);
             self.tab = old_tab;
             self.cover = previous;
             match result {
@@ -1339,15 +1475,42 @@ fn cover_only_album_batch_and_selected_fields() -> Result<()> {
     assert!(web.review.iter().all(|j| j.tags == j.song.tags));
     let paths: Vec<_> = app.songs.iter().map(|s| s.path.clone()).collect();
     app.jobs = std::mem::take(&mut web.review);
+    app.tab = 3;
     app.cover = web.staged.take();
-    app.save()?;
+    app.start_batch(true)?;
     let start = std::time::Instant::now();
     while app.writing.is_some() {
         app.poll_batch();
         ensure!(start.elapsed().as_secs() < 100, "Batch timeout");
         std::thread::sleep(std::time::Duration::from_millis(15));
     }
-    assert_eq!(app.undo.len(), 11, "{}", app.status);
+    assert!(
+        app.undo.is_empty() && !root.join(".groovetag-backups").exists(),
+        "{}",
+        app.status
+    );
+    assert!(app.progress.len() == 11 && app.progress.iter().all(|r| r.1 == 5));
+    assert!(app.browser.focus.is_some());
+    while app.scanning() {
+        app.finish_scan(&ctx);
+        ensure!(start.elapsed().as_secs() < 110, "Rescan timeout");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(app.texture.is_some());
+    assert_eq!(app.songs.iter().filter(|s| s.selected && s.art).count(), 11);
+    app.copy_art(&ctx, "Cover.jpg")?;
+    assert_eq!(fs::read(root.join("Cover.jpg"))?, bytes);
+    assert!(app.copy_art(&ctx, "Cover.jpg").is_err());
+    assert!(app.copy_art(&ctx, "../outside.jpg").is_err());
+    app.copy_art(&ctx, "custom.png")?;
+    assert_eq!(
+        image::guess_format(&fs::read(root.join("custom.png"))?)?,
+        image::ImageFormat::Png
+    );
+    app.folder_to_files();
+    let folder = app.web.take().unwrap();
+    assert_eq!(folder.review.len(), 11);
+    assert!(folder.review.iter().all(|j| j.song.tags == j.tags));
     for path in &paths {
         assert_eq!(artwork(path)?, bytes);
         assert_eq!(read(path)?.tags[1], "Original");

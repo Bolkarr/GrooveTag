@@ -178,3 +178,7 @@ Toolbar playback and processing, verified parallel conversions, parallel track g
 ## v1.4.2-rc.1
 
 Independent audio hash checks and opt-in F9 comparison for tags and artwork. Lyrics and automation remain on the 1.5 roadmap.
+
+## v1.4.3-rc.1
+
+Parallel online writes, automatic cleanup after complete verification, artwork comparison, folder artwork transfers and AppImage restart. See the online section of GUIDE.md for backup retention.
