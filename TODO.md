@@ -74,7 +74,8 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 
 [Track progress in #4](https://github.com/Bolkarr/GrooveTag/issues/4)
 
-- [ ] Add Discogs authentication, release and master-only searches, catalog numbers and links. Protect tokens and exclude them from logs and version control.
+- [x] Add masked Discogs credentials, release and master searches, catalog display and links.
+- [ ] Validate authenticated Discogs searches and images against live accounts.
 - [ ] Add artist, album and year fields, prefill from focused tags, history, album-only classical search, pagination, stop, transfer progress, and selected file count and time.
 - [ ] Compare releases by artist, album, year, label, country, format, catalog number, count, duration, artwork thumbnail, source link and confidence. Format Unicode label lists cleanly.
 - [ ] Load one or multiple release tracklists with caching, cancellation, retries and provider-specific rate limits.
@@ -148,7 +149,8 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 
 [Track progress in #9](https://github.com/Bolkarr/GrooveTag/issues/9)
 
-- [ ] Evaluate AcoustID and Chromaprint for unknown albums, incorrectly named tracks and duplicate recordings across formats. Make network identification opt-in.
+- [x] Add F10 local identification and opt-in AcoustID suggestions for checked tracks.
+- [ ] Validate AcoustID with a live application key and additional real recordings.
 - [ ] Extend classical music credits and work/movement metadata. Evaluate synchronized LRC lyrics and licensed lyrics providers.
 - [ ] Add ReplayGain analysis and tag management without re-encoding audio.
 - [ ] Design a command-line interface with dry runs, user scripts and a documented plugin interface.

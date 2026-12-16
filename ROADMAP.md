@@ -30,7 +30,7 @@ Priorities reflect the risk of applying an edit to the wrong track. Reliable sel
 | Rename | Presets and typed masks, simple live preview, case conversion, spaces to underscores, paths from tags and extension preservation | Profiles, capitalization rules, folder operations and conditional masks |
 | Import | Parse filenames and trailing folder paths, ignore extensions, preview differences and reject unmatched names | Skip token, normalization, per-row errors and partial batches |
 | Editing | Twelve fields, trim, swap artist/title and auto-number from a chosen start. Blank keeps a value and `<clear>` deletes it | Explicit field checkboxes, mixed states, richer metadata and single-track navigation |
-| Online | MusicBrainz and iTunes search, selected tag prefill, release selection, track offset, independent tag and cover requests and Cover Art Archive fallback | Discogs, edition comparison, individual matches and selective import |
+| Online | MusicBrainz and iTunes search, selected tag prefill, release selection, track offset, independent tag and cover requests and Cover Art Archive fallback | Live authenticated checks and additional providers |
 | Artwork | One preview, local JPEG/PNG loading, image drop followed by Load, front-cover replacement/removal, folder.jpg import and folder.jpg or folder.png export | Two independent panels, size information, multiple pictures and quality rules |
 | Recovery | Preview, collision checks, staged writes, full-file backups and last-batch undo during the session | Persistent recovery, progress and cancellation. Earlier successful writes can remain after failure |
 
@@ -109,7 +109,7 @@ Archive extensions proposed for GrooveTag include barcode/UPC/EAN, release count
 
 ## Online services and format coverage
 
-- Keep MusicBrainz, Cover Art Archive and iTunes. Prioritize Discogs next for physical editions, labels, masters and catalog numbers.
+- Keep MusicBrainz, Cover Art Archive and iTunes. Validate Discogs results for physical editions, labels, masters and catalog numbers.
 - Reference controls include Amazon US, UK, Germany, France, Canada and Japan, album-only classical search and TrackType. Treat these and legacy freedb workflows as research. Verify API availability and permitted use before building integrations.
 - Potential sources include Deezer for album data, Last.fm for artist and genre information, and AcoustID for fingerprint matching. Review rights and privacy for artwork, reviews, lyrics and fingerprints.
 - Generated write, artwork, rename and restore tests cover MP3, FLAC, Ogg Vorbis, Opus, M4A, WAV, AIFF, WavPack and Speex. This does not establish every codec or tag revision in each container.
@@ -158,3 +158,7 @@ Archive protection now includes read-only comparisons, explicit checksum baselin
 | 1.3 | Conversion profiles, ReplayGain and portable library exports |
 | 1.4 | Artwork management and album audits |
 | 1.5 | Synchronized lyrics, editing and automation |
+
+## v1.2.0-rc.1
+
+F10 offers local matching and optional AcoustID recording lookup. F9 adds MusicBrainz barcode search, timing-based edition ranking and Discogs releases and masters. Live authenticated provider validation remains open. The next proposed milestone covers conversion profiles, ReplayGain and portable exports.

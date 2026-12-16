@@ -2,11 +2,13 @@ mod archive;
 mod browser;
 mod classic;
 mod convert;
+mod discogs;
 mod editor;
 mod lyrics;
 mod matching;
 mod media;
 mod protection;
+mod recognition;
 mod updater;
 mod web;
 use browser::*;
@@ -29,6 +31,7 @@ const BLUE: Color32 = Color32::from_rgb(33, 53, 72);
 
 #[derive(Default)]
 struct App {
+    recognition: recognition::Panel,
     protection: protection::Panel,
     updater: updater::Updater,
     converter: convert::Converter,
@@ -652,6 +655,7 @@ impl eframe::App for App {
             || self.guide
             || self.converter.open
             || self.protection.open
+            || self.recognition.open
             || self.player.open
             || !self.jobs.is_empty()
             || self.undo_dialog
@@ -678,6 +682,9 @@ impl eframe::App for App {
             {
                 self.edit_one(i, ctx)
             }
+        }
+        if !modal && !busy && !self.scanning() && ctx.input(|i| i.key_pressed(Key::F10)) {
+            self.open_identify();
         }
         if !modal && !busy && ctx.input(|i| i.key_pressed(Key::F9)) {
             self.open_web();
@@ -816,6 +823,7 @@ impl eframe::App for App {
         self.media_dialog(ctx);
         self.conversion_dialog(ctx);
         self.protection_dialog(ctx);
+        self.identify_dialog(ctx);
         if self.guide {
             dialog(ctx, "guide", "GrooveTag user guide".into(), |ui| {
                 ui.set_width(720.);
@@ -1019,6 +1027,7 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
                     "progress" => 490.,
                     "mask_dialog" => 498.,
                     "match" => (ctx.screen_rect().width() - 70.).min(930.),
+                    "identify" => (ctx.screen_rect().width() - 90.).min(1030.),
                     "protect" => (ctx.screen_rect().width() - 90.).min(1040.),
                     "convert" => 760.,
                     "guide" => 720.,

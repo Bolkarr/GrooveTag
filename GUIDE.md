@@ -11,6 +11,7 @@ F5 or double-click — Edit the focused track.
 Ctrl+F5 — Open all supported fields for checked tracks.
 F8 — Hide or show the tool panel.
 F9 — Search online releases.
+F10 — Identify checked tracks by fingerprint.
 Ctrl-click toggles a row. Shift-click selects a range. Shift-click a column heading to extend the sort.
 
 ## Tag and rename
@@ -83,3 +84,19 @@ Same audio • file changed means the file bytes changed while the decoded audio
 Exact copy means matching file SHA-256. Identical PCM means matching decoded samples, rate and channel count with different file bytes. Neither is a recommendation to delete. Check artwork, credits and playlist references.
 
 Enable the Chromaprint option before scanning to look for similar recordings across formats. This local check uses up to the first 90 seconds of tracks with similar durations. It needs an FFmpeg build with the Chromaprint muxer. Short, silent, edited or time-shifted tracks may not match. Similar intros can cause false matches. Use Duplicates → Compare and the A and B Play buttons to listen with FFplay. Nothing is uploaded or automatically removed.
+
+## Identify tracks with F10
+
+Check the untagged files and leave your tagged reference recordings unchecked. Hidden checked files are included. Press F10 or use Tools → Identify tracks. Choose Local library and Identify checked files. This compares the first 90 seconds against titled tracks in the open library with similar duration. Enable Subfolders first if you need to include other folders. No key or network is needed for local matching.
+
+For songs you do not have locally in tagged form, choose AcoustID + MusicBrainz. Register an AcoustID application and enter its application key. A user submission key is different. Confirm the lookup each time. GrooveTag sends a fingerprint generated from up to 120 seconds and the track duration for each checked file. It does not upload the audio file, tags or filename. Stop prevents further lookups after the current request.
+
+Choose a candidate or leave Skip this file selected. Select single matches chooses files with just one suggestion. It does not establish that the suggestion is correct. Listen and review alternate recordings, especially remasters and compilations. The displayed AcoustID percentage is a similarity score. A release group may represent several editions.
+
+Preview tags shows the proposed artist, title and album changes. Existing values are preserved unless you enable replacement. Queued artwork must be reset first. Only Apply changes writes the files. Use F9 afterward to find the exact edition and artwork.
+
+## Choose an edition with F9
+
+Check one album and arrange files in disc and track order. For MusicBrainz, enter a barcode including any leading zeros to override artist, album and year. Hover over Edition for details where available. Load all albums’ tracks, then choose Rank editions. Results sort by track-count difference and then the sum of absolute per-track duration differences in seconds (Δ). Missing durations cannot be scored. The selected edition stays selected, even if another edition ranks first.
+
+For Discogs, select Discogs and enter a personal token using Get token. Search by artist, album and year, or enter a numeric release ID. Masters only switches the search and ID field to master releases. A master may not match your pressing. Inspect track order and artwork. Positions such as A1 are left out of numeric track fields. Only available, supported artwork URLs can be downloaded.

@@ -45,7 +45,11 @@ pub(crate) fn fetch(url: &str, query: Option<&str>) -> Result<Vec<u8>> {
         "--max-filesize",
         "12000000",
         "-A",
-        "GrooveTag/0.7 (https://github.com/Bolkarr/GrooveTag)",
+        concat!(
+            "GrooveTag/",
+            env!("CARGO_PKG_VERSION"),
+            " (https://github.com/Bolkarr/GrooveTag)"
+        ),
     ]);
     if url.contains("musicbrainz.org") {
         cmd.args(["--retry", "2", "--retry-delay", "2"]);
@@ -144,9 +148,11 @@ fn parse_albums(data: &[u8], apple: bool) -> Result<Reply> {
                 count: a["track-count"].as_u64(),
                 id,
                 info: format!(
-                    "{} • {} tracks • {}",
+                    "{} • {} • {} • {} • {}",
                     text(&a["country"]),
-                    a["track-count"],
+                    text(&a["media"][0]["format"]),
+                    text(&a["label-info"][0]["catalog-number"]),
+                    text(&a["barcode"]),
                     text(&a["disambiguation"])
                 ),
                 ..Default::default()
@@ -214,7 +220,7 @@ pub fn art(a: &Album) -> Result<Reply> {
         .next()
         .unwrap_or("");
     ensure!(
-        host.ends_with(".mzstatic.com") || host == "coverartarchive.org",
+        host.ends_with(".mzstatic.com") || host == "coverartarchive.org" || host == "i.discogs.com",
         "No supported artwork URL"
     );
     let bytes = fetch(&a.cover, None).or_else(|e| {

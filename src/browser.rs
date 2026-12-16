@@ -1085,6 +1085,13 @@ impl App {
             });
             ui.menu_button("Tools", |ui| {
                 if ui
+                    .add_enabled(!self.scanning(), Button::new("Identify tracks    F10"))
+                    .clicked()
+                {
+                    self.open_identify();
+                    ui.close_menu();
+                }
+                if ui
                     .add_enabled(!self.scanning(), Button::new("Archive protection…"))
                     .clicked()
                 {

@@ -1,6 +1,13 @@
 use super::*;
 use std::collections::VecDeque;
 
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+enum Provider {
+    #[default]
+    MusicBrainz,
+    Apple,
+    Discogs,
+}
 #[derive(Default)]
 struct Release {
     album: Album,
@@ -13,7 +20,12 @@ pub struct Web {
     title: String,
     year: String,
     album_only: bool,
-    apple: bool,
+    provider: Provider,
+    token: String,
+    release_id: String,
+    masters: bool,
+    barcode: String,
+    durations: Vec<u64>,
     selected: usize,
     seconds: u64,
     rows: Vec<Release>,
@@ -22,7 +34,7 @@ pub struct Web {
     pending: Option<Receiver<Result<Reply>>>,
     more: bool,
     offset: usize,
-    last: Option<(String, String, bool)>,
+    last: Option<(String, String, Provider)>,
     status: String,
     zoom: bool,
     picture: Option<(Vec<u8>, TextureHandle)>,
@@ -32,6 +44,18 @@ pub struct Web {
     load_after: bool,
     accept: bool,
     close: bool,
+}
+fn difference(tracks: &[Track], local: &[u64]) -> Option<u64> {
+    if tracks.len() != local.len() || local.len() < 2 {
+        return None;
+    }
+    tracks.iter().zip(local).try_fold(0u64, |sum, (t, &secs)| {
+        let n = t.seconds?;
+        if n == 0 || secs == 0 {
+            return None;
+        }
+        sum.checked_add(n.abs_diff(secs))
+    })
 }
 fn time(s: u64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
@@ -64,7 +88,7 @@ fn resize(bytes: &[u8], limit: u32) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 impl Web {
-    fn query(&self) -> (String, String, bool) {
+    fn query(&self) -> (String, String, Provider) {
         let artist = if self.album_only {
             ""
         } else {
@@ -73,7 +97,28 @@ impl Web {
         let title = self.title.trim();
         let year = self.year.trim().to_owned();
         let mut q = format!("{artist} {title}").trim().to_owned();
-        if !self.apple && !q.is_empty() {
+        if self.provider == Provider::Discogs && !self.release_id.trim().is_empty() {
+            return (
+                format!(
+                    "r:{}{}",
+                    if self.masters { "m:" } else { "" },
+                    self.release_id.trim()
+                ),
+                String::new(),
+                self.provider,
+            );
+        }
+        if self.provider == Provider::Discogs && self.masters && !q.is_empty() {
+            q = format!("master:{q}");
+        }
+        if self.provider == Provider::MusicBrainz && !self.barcode.trim().is_empty() {
+            return (
+                format!("barcode:{}", self.barcode.trim()),
+                String::new(),
+                self.provider,
+            );
+        }
+        if self.provider == Provider::MusicBrainz && !q.is_empty() {
             q = [
                 ("artist", artist),
                 ("release", title),
@@ -85,7 +130,7 @@ impl Web {
             .collect::<Vec<_>>()
             .join(" AND ");
         }
-        (q, year, self.apple)
+        (q, year, self.provider)
     }
     fn start(&mut self, task: impl FnOnce() -> Result<Reply> + Send + 'static) {
         let (tx, rx) = channel();
@@ -95,6 +140,12 @@ impl Web {
         });
     }
     fn find(&mut self, next: bool) {
+        if self.provider == Provider::MusicBrainz
+            && !self.barcode.trim().bytes().all(|b| b.is_ascii_digit())
+        {
+            self.status = "Use only digits in a barcode".into();
+            return;
+        }
         let query = self.query();
         if query.0.is_empty() {
             self.status = "Enter an artist or album".into();
@@ -115,7 +166,33 @@ impl Web {
         self.last = Some(query.clone());
         let skip = self.offset;
         self.status = "Searching for releases…".into();
-        self.start(move || search_page(&query.0, query.2, skip));
+        let token = self.token.clone();
+        self.start(move || {
+            if query.2 == Provider::Discogs {
+                discogs::search(&token, &query.0, &query.1, skip)
+            } else {
+                search_page(&query.0, query.2 == Provider::Apple, skip)
+            }
+        });
+    }
+    fn rank(&mut self) {
+        let chosen = self.choice.map(|i| self.rows[i].album.id.clone());
+        self.rows.sort_by_key(|r| {
+            let count = if r.tracks.is_empty() {
+                r.album.count.unwrap_or(u64::MAX)
+            } else {
+                r.tracks.len() as u64
+            };
+            (
+                count.abs_diff(self.selected as u64),
+                difference(&r.tracks, &self.durations).unwrap_or(u64::MAX),
+            )
+        });
+        self.choice = self
+            .rows
+            .iter()
+            .position(|r| Some(&r.album.id) == chosen.as_ref());
+        self.status="Sorted by track count then total absolute timing difference (Δ) in file order. Review before loading.".into();
     }
     fn choose(&mut self, index: Option<usize>) {
         if self.choice != index || index.is_none() {
@@ -143,6 +220,14 @@ impl Web {
                     let year = &self.last.as_ref().unwrap().1;
                     self.offset += albums.len();
                     self.more = albums.len() >= 12;
+                    let mut albums = albums;
+                    if self.selected > 1 {
+                        albums.sort_by_key(|a| {
+                            a.count
+                                .map(|n| n.abs_diff(self.selected as u64))
+                                .unwrap_or(u64::MAX)
+                        });
+                    }
                     for album in albums {
                         if (year.is_empty() || &album.year == year)
                             && !self.rows.iter().any(|r| r.album.id == album.id)
@@ -193,7 +278,14 @@ impl Web {
         if let Some(&i) = self.queue.front() {
             let album = self.rows[i].album.clone();
             self.status = format!("Loading {} • {} remaining", album.name, self.queue.len());
-            self.start(move || tracks(&album));
+            let token = self.token.clone();
+            self.start(move || {
+                if let Some(id) = album.id.strip_prefix("d:") {
+                    discogs::tracks(id, &token)
+                } else {
+                    tracks(&album)
+                }
+            });
         }
     }
     fn ui(&mut self, ui: &mut Ui) {
@@ -284,10 +376,57 @@ impl Web {
             });
         });
         ui.add_enabled_ui(self.pending.is_none(), |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("Search in");
-                ui.selectable_value(&mut self.apple, true, "iTunes");
-                ui.selectable_value(&mut self.apple, false, "MusicBrainz");
+                let previous = self.provider;
+                ui.selectable_value(&mut self.provider, Provider::Apple, "iTunes");
+                ui.selectable_value(&mut self.provider, Provider::MusicBrainz, "MusicBrainz");
+                ui.selectable_value(&mut self.provider, Provider::Discogs, "Discogs");
+                if self.provider != previous {
+                    self.rows.clear();
+                    self.choose(None);
+                    self.more = false;
+                    self.status = "Enter search terms and choose Search.".into();
+                }
+                if self.provider == Provider::Discogs {
+                    ui.add(
+                        TextEdit::singleline(&mut self.token)
+                            .password(true)
+                            .hint_text("Personal token")
+                            .desired_width(130.),
+                    );
+                    ui.hyperlink_to("Get token", "https://www.discogs.com/settings/developers");
+                    ui.checkbox(&mut self.masters, "Masters only");
+                    ui.add(
+                        TextEdit::singleline(&mut self.release_id)
+                            .hint_text(if self.masters {
+                                "Master ID"
+                            } else {
+                                "Release ID"
+                            })
+                            .desired_width(95.),
+                    )
+                    .on_hover_text("Numeric ID overrides artist, album and year");
+                } else if self.provider == Provider::MusicBrainz {
+                    ui.add(
+                        TextEdit::singleline(&mut self.barcode)
+                            .hint_text("Barcode (optional)")
+                            .desired_width(150.),
+                    )
+                    .on_hover_text("A barcode overrides artist, album and year");
+                }
+                if ui
+                    .add_enabled(
+                        self.selected > 1 && !self.rows.is_empty(),
+                        Button::new("Rank editions"),
+                    )
+                    .on_hover_text(
+                        "Load all tracks first to compare durations in current file order",
+                    )
+                    .clicked()
+                {
+                    self.rank();
+                }
             });
         });
         if find && self.pending.is_none() {
@@ -350,8 +489,18 @@ impl Web {
                     let mut pick = false;
                     Frame::NONE.fill(bg).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            let count = a.count.map(|v| v.to_string()).unwrap_or_default();
+                            let count = if r.tracks.is_empty() {
+                                a.count
+                            } else {
+                                Some(r.tracks.len() as u64)
+                            }
+                            .map(|v| v.to_string())
+                            .unwrap_or_default();
                             let total = duration(&r.tracks);
+                            let info = match difference(&r.tracks, &self.durations) {
+                                Some(delta) => format!("Δ {delta}s • {}", a.info),
+                                None => a.info.clone(),
+                            };
                             for (v, w) in [
                                 a.artist.as_str(),
                                 &a.name,
@@ -359,7 +508,7 @@ impl Web {
                                 &a.label,
                                 &count,
                                 if r.failed { "Failed" } else { &total },
-                                &a.info,
+                                &info,
                             ]
                             .into_iter()
                             .zip(widths)
@@ -384,7 +533,9 @@ impl Web {
                                     ui.set_min_width(widths[7]);
                                     link |= ui
                                         .hyperlink_to(
-                                            if a.id.contains('-') {
+                                            if a.id.starts_with("d:") {
+                                                "Discogs"
+                                            } else if a.id.contains('-') {
                                                 "MusicBrainz"
                                             } else {
                                                 "iTunes"
@@ -539,11 +690,13 @@ impl App {
             return;
         }
         let mut web = Web {
+            token: std::env::var("GROOVETAG_DISCOGS_TOKEN").unwrap_or_default(),
             use_tags: true,
             status: "Enter an artist or album and choose Search.".into(),
             ..Default::default()
         };
         for s in self.songs.iter().filter(|s| s.selected) {
+            web.durations.push(s.secs);
             web.selected += 1;
             web.seconds += s.secs;
         }
@@ -708,8 +861,8 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(web.query().0, r#"release:"Été" AND date:"1987""#);
-        web.apple = true;
-        assert_eq!(web.query(), ("Été".into(), "1987".into(), true));
+        web.provider = Provider::Apple;
+        assert_eq!(web.query(), ("Été".into(), "1987".into(), Provider::Apple));
     }
     #[test]
     fn switching_editions_discards_cover_selection() {
@@ -732,4 +885,49 @@ mod tests {
         let small = decode_cover(&resize(&bytes, 30).unwrap()).unwrap();
         assert_eq!((small.width(), small.height()), (30, 15));
     }
+}
+
+#[test]
+fn edition_ranking_keeps_selection() {
+    let edition = |id: &str, times: &[u64]| Release {
+        album: Album {
+            id: id.into(),
+            ..Default::default()
+        },
+        tracks: times
+            .iter()
+            .map(|&t| Track {
+                artist: String::new(),
+                title: String::new(),
+                disc: "1".into(),
+                number: "1".into(),
+                seconds: Some(t),
+            })
+            .collect(),
+        failed: false,
+    };
+    let mut w = Web {
+        selected: 2,
+        durations: vec![100, 200],
+        choice: Some(0),
+        rows: vec![
+            edition("wrong", &[200, 100]),
+            edition("near", &[101, 202]),
+            edition("single", &[100]),
+        ],
+        ..Default::default()
+    };
+    w.rank();
+    assert_eq!(w.rows[0].album.id, "near");
+    assert_eq!(w.choice, Some(1));
+    assert_eq!(difference(&w.rows[0].tracks, &w.durations), Some(3));
+    w.barcode = "077774644624".into();
+    w.year = "2020".into();
+    assert_eq!(w.query().0, "barcode:077774644624");
+    assert_eq!(w.query().1, "");
+    w.provider = Provider::Discogs;
+    w.release_id = "123".into();
+    assert_eq!(w.query().0, "r:123");
+    w.masters = true;
+    assert_eq!(w.query().0, "r:m:123");
 }

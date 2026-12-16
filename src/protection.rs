@@ -103,7 +103,7 @@ fn save(path: &Path, result: &Report) -> Result<()> {
     fs::File::open(path.parent().unwrap())?.sync_all()?;
     Ok(())
 }
-fn identify(path: &Path) -> Result<Vec<u32>> {
+pub(crate) fn identify(path: &Path) -> Result<Vec<u32>> {
     let r = convert::ffmpeg(path)
         .args([
             "-t",
@@ -214,7 +214,7 @@ struct Report {
     similar_skipped: usize,
     compared: bool,
 }
-fn related(a: &[u32], b: &[u32]) -> bool {
+pub(crate) fn related(a: &[u32], b: &[u32]) -> bool {
     let n = a.len().min(b.len());
     if n < 64 {
         return false;
