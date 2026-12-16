@@ -6,6 +6,7 @@ mod editor;
 mod lyrics;
 mod matching;
 mod media;
+mod protection;
 mod updater;
 mod web;
 use browser::*;
@@ -28,6 +29,7 @@ const BLUE: Color32 = Color32::from_rgb(33, 53, 72);
 
 #[derive(Default)]
 struct App {
+    protection: protection::Panel,
     updater: updater::Updater,
     converter: convert::Converter,
     guide: bool,
@@ -649,6 +651,7 @@ impl eframe::App for App {
             || self.archive.open
             || self.guide
             || self.converter.open
+            || self.protection.open
             || self.player.open
             || !self.jobs.is_empty()
             || self.undo_dialog
@@ -812,6 +815,7 @@ impl eframe::App for App {
         self.archive_dialog(ctx);
         self.media_dialog(ctx);
         self.conversion_dialog(ctx);
+        self.protection_dialog(ctx);
         if self.guide {
             dialog(ctx, "guide", "GrooveTag user guide".into(), |ui| {
                 ui.set_width(720.);
@@ -916,6 +920,15 @@ if let Some(v)=job.target{ui.label(format!("Convert to {v:?} • Private or inco
     }
 }
 fn main() -> eframe::Result {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|v| v == "--verify-archive")
+    {
+        std::process::exit(protection::cli().unwrap_or_else(|e| {
+            eprintln!("Verification failed • {e:#}");
+            2
+        }));
+    }
     if std::env::args_os().nth(1).is_some_and(|v| v == "--version") {
         println!("GrooveTag {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
@@ -1006,6 +1019,7 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
                     "progress" => 490.,
                     "mask_dialog" => 498.,
                     "match" => (ctx.screen_rect().width() - 70.).min(930.),
+                    "protect" => (ctx.screen_rect().width() - 90.).min(1040.),
                     "convert" => 760.,
                     "guide" => 720.,
                     "media" => 770.,

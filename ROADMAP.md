@@ -16,7 +16,7 @@ The aim is to organize a large Linux music library one album or one carefully se
 | [v0.8.0](https://github.com/Bolkarr/GrooveTag/milestone/6) | Archive tools and automation | [#6](https://github.com/Bolkarr/GrooveTag/issues/6) |
 | [v0.9.0](https://github.com/Bolkarr/GrooveTag/milestone/7) | Format compatibility and playback | [#7](https://github.com/Bolkarr/GrooveTag/issues/7) |
 | [v1.0.0](https://github.com/Bolkarr/GrooveTag/milestone/8) | Stable Linux distribution | [#8](https://github.com/Bolkarr/GrooveTag/issues/8) |
-| [v1.1.0](https://github.com/Bolkarr/GrooveTag/milestone/9) | Identification and extensibility | [#9](https://github.com/Bolkarr/GrooveTag/issues/9) |
+| [v1.1.0](https://github.com/Bolkarr/GrooveTag/milestone/9) | Archive protection and local identification | [#9](https://github.com/Bolkarr/GrooveTag/issues/9) |
 
 Priorities reflect the risk of applying an edit to the wrong track. Reliable selection comes before advanced editing. Track matching and artwork depend on that selection model. Some earlier releases provide UI entry points that become fully functional when playback or format support lands. No dates are committed.
 
@@ -147,3 +147,14 @@ AppImage startup updates and conversion of checked lossless tracks are available
 ## v1.0.0-rc.3
 
 Mandatory conversion verification now includes a second MP3 encode, selected tag and cover checks, installed-file verification and optional report export. See the [comparison and proposed priorities](FEATURE-REVIEW.md) for future milestones.
+
+## v1.1.0-rc.1
+
+Archive protection now includes read-only comparisons, explicit checksum baselines, duplicate review and a scheduler-friendly CLI. Fingerprinting is optional and local. Online identification and extensibility remain separate follow-up work in #9.
+
+| Proposed version | Focus |
+|---|---|
+| 1.2 | Opt-in AcoustID matching, MusicBrainz and Discogs |
+| 1.3 | Conversion profiles, ReplayGain and portable library exports |
+| 1.4 | Artwork management and album audits |
+| 1.5 | Synchronized lyrics, editing and automation |

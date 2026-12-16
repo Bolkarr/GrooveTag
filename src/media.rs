@@ -78,7 +78,7 @@ fn info(path: &Path) -> String {
     )
 }
 impl Player {
-    fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         if let Some(mut c) = self.child.take() {
             let _ = c.kill();
             let _ = c.wait();

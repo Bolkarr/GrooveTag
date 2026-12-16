@@ -66,3 +66,20 @@ Every conversion must pass verification. There is no bypass. MP3 takes longer be
 For all presets, GrooveTag checks artist, album and title when present in the source container tags. It verifies the first embedded image when copied. WAV omits artwork. Additional metadata and extra images may be lost. Retain the originals.
 
 Use Save verification report before closing the window or starting another conversion. The report is written in the open library folder. It contains paths, verified presets, original and output SHA-256 values and any failures. Keep it private if paths or track names are sensitive. A later tag edit changes the whole-file checksum.
+
+## Archive protection
+
+Open the top folder of your music collection. Choose Tools → Archive protection. The scan covers supported audio extensions in this folder and all non-hidden subfolders, regardless of the file list filters, selection or Subfolders setting. It skips symlinks, hidden folders and GrooveTag backups. Use a local copy or a mounted library that remains connected. Leave the files unchanged while scanning.
+
+1. Choose Scan archive. GrooveTag reads and decodes each file locally with FFmpeg and FFprobe. Cancel stops after the current file. Unreadable tracks block baseline creation. Check the report for missing codecs, unsupported streams and possible corruption.
+2. Inspect All results. If you trust this copy, choose Save new baseline. The default is .groovetag-baseline.json in the open folder. You can enter an absolute path on another drive. Existing files are never replaced. Keep a separate copy of the baseline and an independent music backup.
+3. Later, open the same root folder and choose Compare with baseline. Review changes before accepting them. The scan leaves the reference intact. To record legitimate changes, save a new baseline under a different name and select that name for subsequent checks.
+4. Export full CSV report saves paths, findings and checksums in the library folder. Treat reports and baselines as private.
+
+Same audio • file changed means the file bytes changed while the decoded audio, rate and channel count matched. A tag or cover edit can do this. Audio changed warrants investigation. Possible move means one missing path and one new path have the same full-file checksum. Ambiguous moves remain separate findings. A decoder update can affect sample comparisons.
+
+## Compare duplicates
+
+Exact copy means matching file SHA-256. Identical PCM means matching decoded samples, rate and channel count with different file bytes. Neither is a recommendation to delete. Check artwork, credits and playlist references.
+
+Enable the Chromaprint option before scanning to look for similar recordings across formats. This local check uses up to the first 90 seconds of tracks with similar durations. It needs an FFmpeg build with the Chromaprint muxer. Short, silent, edited or time-shifted tracks may not match. Similar intros can cause false matches. Use Duplicates → Compare and the A and B Play buttons to listen with FFplay. Nothing is uploaded or automatically removed.

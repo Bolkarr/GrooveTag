@@ -96,6 +96,32 @@ pub fn read(p: &Path) -> Result<Song> {
         version,
     })
 }
+pub fn music_path(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .as_str(),
+        "mp3"
+            | "flac"
+            | "ogg"
+            | "oga"
+            | "opus"
+            | "spx"
+            | "m4a"
+            | "mp4"
+            | "m4b"
+            | "wav"
+            | "aif"
+            | "aiff"
+            | "aac"
+            | "wv"
+            | "ape"
+            | "mpc"
+            | "mp+"
+    )
+}
 pub fn scan(
     root: &Path,
     recursive: bool,
@@ -121,32 +147,7 @@ pub fn scan(
                 ensure!(progress(songs.len(), *skipped), "Scan cancelled");
                 *skipped += 1
             }
-        } else if kind.is_file()
-            && matches!(
-                path.extension()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_ascii_lowercase()
-                    .as_str(),
-                "mp3"
-                    | "flac"
-                    | "ogg"
-                    | "oga"
-                    | "opus"
-                    | "spx"
-                    | "m4a"
-                    | "mp4"
-                    | "m4b"
-                    | "wav"
-                    | "aif"
-                    | "aiff"
-                    | "aac"
-                    | "wv"
-                    | "ape"
-                    | "mpc"
-                    | "mp+"
-            )
-        {
+        } else if kind.is_file() && music_path(&path) {
             match read(&path) {
                 Ok(s) => songs.push(s),
                 Err(_) => *skipped += 1,

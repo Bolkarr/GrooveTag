@@ -58,15 +58,15 @@ const PRESETS: &[Preset] = &[
         &["-c:a", "pcm_s24le"],
     ),
 ];
-struct Stream {
-    codec: String,
-    rate: u64,
-    channels: u64,
-    art: bool,
-    tags: serde_json::Value,
-    declared_samples: Option<u64>,
+pub(crate) struct Stream {
+    pub(crate) codec: String,
+    pub(crate) rate: u64,
+    pub(crate) channels: u64,
+    pub(crate) art: bool,
+    pub(crate) tags: serde_json::Value,
+    pub(crate) declared_samples: Option<u64>,
 }
-fn probe(path: &Path) -> Result<Stream> {
+pub(crate) fn probe(path: &Path) -> Result<Stream> {
     let out = Command::new("ffprobe")
         .args([
             "-v",
@@ -115,7 +115,7 @@ fn probe(path: &Path) -> Result<Stream> {
         },
     })
 }
-fn ffmpeg(path: &Path) -> Command {
+pub(crate) fn ffmpeg(path: &Path) -> Command {
     let mut cmd = Command::new("ffmpeg");
     cmd.args([
         "-nostdin",
@@ -132,7 +132,7 @@ fn ffmpeg(path: &Path) -> Command {
     .args(["-map", "0:a:0"]);
     cmd
 }
-fn pcm(path: &Path) -> Result<(u64, Vec<u8>)> {
+pub(crate) fn pcm(path: &Path) -> Result<(u64, Vec<u8>)> {
     use sha2::{Digest, Sha256};
     let errors = tempfile::tempfile()?;
     let mut child = ffmpeg(path)

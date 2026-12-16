@@ -138,7 +138,13 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 
 **Acceptance** Install on clean Linux systems and complete a scan, lookup, tag edit, rename, restart and restore with no data loss.
 
-## v1.1.0 — Identification and extensibility
+## v1.1.0 — Archive protection and duplicate review
+
+- [x] Local, read-only integrity scans, explicit checksummed baselines, change reports and duplicate comparison.
+- [x] Headless verification for use with existing schedulers.
+- [x] Optional Chromaprint similarity suggestions and A/B listening.
+
+## Subsequent identification and extensibility work
 
 [Track progress in #9](https://github.com/Bolkarr/GrooveTag/issues/9)
 
@@ -159,8 +165,8 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 ## Conversion and archive priorities
 
 - [x] Compare MP3 packet hashes with a second encode, verify selected metadata and artwork, and export verification reports.
-- [ ] Add a trusted checksum baseline and periodic, read-only integrity scans.
-- [ ] Compare duplicate recordings across lossless and lossy formats without automatic deletion.
+- [x] Add a trusted checksum baseline and periodic, read-only integrity scans.
+- [x] Compare duplicate recordings across lossless and lossy formats without automatic deletion.
 - [ ] Add portable conversion profiles with relative playlists and incremental export.
 
 See [the feature review](FEATURE-REVIEW.md) for further proposals and acceptance criteria.

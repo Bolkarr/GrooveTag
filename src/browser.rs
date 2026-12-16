@@ -1084,6 +1084,13 @@ impl App {
                 ui.label("Right-click a track to move it.");
             });
             ui.menu_button("Tools", |ui| {
+                if ui
+                    .add_enabled(!self.scanning(), Button::new("Archive protection…"))
+                    .clicked()
+                {
+                    self.protection.show(&self.root);
+                    ui.close_menu();
+                }
                 if ui.button("Convert lossless files…").clicked() {
                     self.converter.open = true;
                     ui.close_menu();
