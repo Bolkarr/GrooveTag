@@ -52,19 +52,30 @@ fn audio(p: &Path) -> Result<Audio> {
             "-show_entries",
             STREAM_FIELDS,
             "-of",
-            "compact=p=0",
+            "json",
         ],
         p,
         &[],
     )?;
-    // FFprobe appends an empty side-data column when ReplayGain is present.
-    // Normalize only empty trailing separators, retaining all stream properties.
-    let properties = properties
-        .lines()
-        .map(|s| s.trim_end_matches('|'))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let count = properties.lines().count();
+    // Side data such as ReplayGain has different output layouts across FFprobe versions.
+    // Compare the selected audio properties in stream order, independently of side data.
+    let json: serde_json::Value = serde_json::from_str(&properties)?;
+    let audio_streams = json["streams"]
+        .as_array()
+        .context("Missing audio streams")?;
+    let count = audio_streams.len();
+    let keys = STREAM_FIELDS.strip_prefix("stream=").unwrap();
+    let mut values = Vec::new();
+    for stream in audio_streams {
+        ensure!(
+            stream["codec_name"].is_string()
+                && stream["sample_rate"].is_string()
+                && stream["channels"].is_number(),
+            "Incomplete audio properties"
+        );
+        values.push(keys.split(',').map(|key| &stream[key]).collect::<Vec<_>>());
+    }
+    let properties = serde_json::to_string(&values)?;
     ensure!(count > 0, "No audio stream");
     // Hash the original compressed packets as well as a full lossless PCM decode.
     // Audio-only maps exclude attached images. Keep stream indexes in both sets.

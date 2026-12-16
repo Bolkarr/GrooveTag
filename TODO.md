@@ -173,7 +173,7 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 
 See [the feature review](FEATURE-REVIEW.md) for further proposals and acceptance criteria.
 
-## Follow-up after 1.3 RC 1
+## Follow-up after 1.3 RC 2
 
 - [ ] Add an optional cover size limit with independent picture verification.
 - [ ] Queue multiple export profiles and support filesystems without hard links.

@@ -163,6 +163,6 @@ Archive protection now includes read-only comparisons, explicit checksum baselin
 
 F10 offers local matching and optional AcoustID recording lookup. F9 adds MusicBrainz barcode search, timing-based edition ranking and Discogs releases and masters. Live authenticated provider validation remains open. The next proposed milestone covers conversion profiles, ReplayGain and portable exports.
 
-## v1.3.0-rc.1
+## v1.3.0-rc.2
 
 Named export profiles, path masks, verified reuse, relative playlists and MP3/FLAC ReplayGain preview. Artwork limits and multi-profile queues remain open. Next milestone covers artwork management and album audits.
