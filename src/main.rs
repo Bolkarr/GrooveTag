@@ -4,6 +4,7 @@ mod classic;
 mod editor;
 mod lyrics;
 mod matching;
+mod media;
 mod web;
 use browser::*;
 mod library;
@@ -25,6 +26,7 @@ const BLUE: Color32 = Color32::from_rgb(33, 53, 72);
 
 #[derive(Default)]
 struct App {
+    player: media::Player,
     archive: archive::Archive,
     root: PathBuf,
     address: String,
@@ -228,6 +230,7 @@ impl App {
             }
             if tags != s.tags || dest != s.path || self.cover.is_some() {
                 jobs.push(Job {
+                    target: None,
                     song: s.clone(),
                     dest,
                     tags,
@@ -633,9 +636,11 @@ impl eframe::App for App {
     }
     fn update(&mut self, ctx: &eg::Context, _: &mut eframe::Frame) {
         self.poll_batch();
+        self.player.poll(ctx);
         let busy = self.web.is_some() || self.compare_art;
         let modal = self.writing.is_some()
             || self.archive.open
+            || self.player.open
             || !self.jobs.is_empty()
             || self.undo_dialog
             || self.mapping.open
@@ -791,6 +796,7 @@ impl eframe::App for App {
         self.web_window(ctx);
         self.compare_window(ctx);
         self.archive_dialog(ctx);
+        self.media_dialog(ctx);
         if !self.jobs.is_empty() {
             dialog(
                 ctx,
@@ -825,6 +831,7 @@ impl eframe::App for App {
                             for job in &self.jobs {
                                 ui.separator();
                                 ui.strong(job.song.path.display().to_string());
+if let Some(v)=job.target{ui.label(format!("Convert to {v:?} • Private or incompatible frames may be lost"));}
                                 if job.dest != job.song.path {
                                     ui.colored_label(
                                         accent(ui),
@@ -962,6 +969,8 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
                     "progress" => 490.,
                     "mask_dialog" => 498.,
                     "match" => (ctx.screen_rect().width() - 70.).min(930.),
+                    "media" => 770.,
+                    "archive" => 730.,
                     "review" => (ctx.screen_rect().width() * 0.76).min(950.),
                     _ => 320.,
                 },

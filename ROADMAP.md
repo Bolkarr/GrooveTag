@@ -131,3 +131,7 @@ The artwork milestone remains open for cropping, additional picture types and fi
 ## v0.8 alpha 1
 
 Tools → Archive tools adds action lists, audit, catalog export and previewed tag recovery. See README for journal limitations.
+
+## v0.9 alpha 1
+
+Playback, playlist remapping and ID3 inspection are available. See README for the fixture matrix. Keep excluded formats outside the editor pending preservation tests.

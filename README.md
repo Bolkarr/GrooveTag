@@ -12,13 +12,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-0.8.0-alpha.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-0.8.0-alpha.1-x86_64.AppImage
-    ./GrooveTag-0.8.0-alpha.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-0.9.0-alpha.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-0.9.0-alpha.1-x86_64.AppImage
+    ./GrooveTag-0.9.0-alpha.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-0.8.0-alpha.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-0.9.0-alpha.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -26,7 +26,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v0.8.0-alpha.1
+    git switch --detach v0.9.0-alpha.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 
@@ -88,7 +88,7 @@ Audio checks take time, particularly on long tracks. They detect differences and
 
 Each modified file is copied into its own unique directory under .groovetag-backups in the open folder with its relative path preserved. Keep a separate backup. Allow enough space for all originals and a staging copy. For manual recovery, move the edited file aside and copy its backup back to the original path. A batch stops at the first failure. Earlier changes remain. Avoid concurrent writes and use trusted folders on a local filesystem with hard links. Ownership, permissions, timestamps, tag revisions and format-specific fields can change. Multiple values show the first value and editing replaces that field. Linked files and hidden subdirectories are skipped. Recursive scans run in the background. Folder tree expansion, reading a focused cover and direct single-track saves can still block the window. For large archives work album by album.
 
-Generated-file tests cover MP3, FLAC, Ogg Vorbis, Opus, M4A, WAV, AIFF, WavPack and Speex. Other Lofty formats including APE, Musepack, AAC and MP4 are best effort. WMA/ASF, protected media, DSF, True Audio, OptimFROG and explicit legacy ID3 version management are outside this release. Unicode paths and tags are supported subject to available glyphs. No claim of full Tag&Rename compatibility.
+See the [format test matrix](#format-test-matrix) for tested containers and exclusions.
 
 Search sends the query to the chosen service. Tag and image requests use release IDs or artwork URLs. Music files stay local. MusicBrainz requests use the Cover Art Archive for images. Service availability, catalog data, terms and artwork rights vary. Only download and use artwork you have permission to use.
 
@@ -120,3 +120,30 @@ Check the tracks you want and open Tools → Archive tools. Choose a new output 
 Choose a field and enter rules on separate lines, for example `spaces`, `re: +- +=> — ` and `title`. Review before applying. Rules can be saved as text. Replacements can compound on repeated runs. Audit groups tracks by folder and disc and flags potential duplicates by artist, title and duration.
 
 After an interrupted tag-only save, refresh the folder, check the affected tracks, choose History and select the journal by timestamp. Resume previews pending changes. Restore journal previews the previous values. Conflicting tags block recovery. Verify file identities before applying, especially if you replaced files at the same path. Journals record planned changes and can contain private metadata. Removing a journal leaves all full audio backups intact. For moves and artwork use the original backups.
+
+## Playback and playlists (0.9)
+
+Open Playlist → Playback and playlists. Play focused or checked tracks using FFplay, or open the focused track in the desktop default player with xdg-open. Play buttons also appear in the single-file editor and matching dialog. Stop in the Playlist menu. Playback needs ffplay on PATH.
+
+Queue checked tracks in list order and enter a new .m3u8 or .m3u filename. Both use UTF-8 and absolute paths. Load / remap reads local playlists relative to the playlist folder. Scan all referenced files first. Missing paths from the most recent rename resolve through Undo while that history is available. Reload the original playlist after renaming, review the queue, then save to a new name. Repeats are kept. Comments and custom directives are omitted.
+
+Tools → Format inspector and ID3 shows MP3 versions for checked files and lists excluded formats in the current directory. Conversion requires explicit consent and a review. Check the backup before deleting anything. ID3v2.2 needs explicit conversion. Fill missing from ID3v1 copies common fields into v2 without overwriting populated values. It does not synchronize edits back to v1.
+
+## Format test matrix
+
+Generated fixtures in src/tests.rs and src/media.rs. All writes check the staged audio and installed file. Passing a fixture does not guarantee support for every file variant.
+
+| Container / codec | Read | Tag write | Cover | Preservation checked |
+|---|---|---|---|---|
+| MP3 | Yes | v2.3 and v2.4 | Embed | Unicode, VBR conversion, ratings, multiple artists, undo |
+| MP3 legacy | v1 and v2.2 detection | No legacy output | Untested | Explicit upgrade required for v2.2 |
+| FLAC | Yes | Yes | Embed | 73 fields, undo |
+| M4A / ALAC | Yes | Title | Embed | Cover retained during second edit |
+| MP4 / AAC | Yes | Title | Embed | Cover retained during second edit |
+| M4A / AAC | Yes | Common fields | Embed | Undo |
+| Ogg Vorbis, Opus, Speex | Yes | Common fields | Embed | Undo |
+| WAV, AIFF, WavPack | Yes | Common fields | Embed | Undo |
+| APE, Musepack, raw AAC | Best effort | Untested | Untested | No fixture coverage |
+| WMA, ASF, WMV, DSF, M4P, True Audio, OptimFROG | Excluded by extension | Disabled | Disabled | No writes |
+
+Run the playlist test with TEST_FFPLAY=1 and SDL_AUDIODRIVER=dummy to exercise actual queue advancement without speakers. Format exclusion is extension-based and cannot identify all DRM variants.

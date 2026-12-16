@@ -31,6 +31,7 @@ pub struct Song {
     version: [u64; 4],
 }
 pub struct Job {
+    pub target: Option<id3::Version>,
     pub song: Song,
     pub dest: PathBuf,
     pub tags: Fields,
@@ -321,7 +322,7 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
     let tmp = tempfile::tempdir_in(parent)?;
     let stage = tmp.path().join(j.dest.file_name().unwrap());
     fs::copy(&backup, &stage)?;
-    if j.tags != j.song.tags || cover.is_some() {
+    if j.target.is_some() || j.tags != j.song.tags || cover.is_some() {
         let f = lofty::read_from_path(&stage)?;
         let kind = f.primary_tag_type();
         if mp3(&stage) {
@@ -388,6 +389,12 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
             }
         }
         let saved = read(&stage)?;
+        if let Some(v) = j.target {
+            ensure!(
+                id3::Tag::read_from_path(&stage)?.version() == v,
+                "ID3 version mismatch"
+            );
+        }
         if cover.is_none() {
             ensure!(saved.art == j.song.art, "Unexpected artwork change");
             if saved.art {
@@ -428,7 +435,7 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
         }
     }
     let verified = integrity::synced(&stage)?;
-    if j.tags != j.song.tags || cover.is_some() {
+    if j.target.is_some() || j.tags != j.song.tags || cover.is_some() {
         integrity::verify_audio(&backup, &stage)
             .with_context(|| format!("Audio check failed for {}", src.display()))?;
     } else {
@@ -450,6 +457,9 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
     })
 }
 impl Undo {
+    pub fn destination(&self) -> &Path {
+        &self.dest
+    }
     pub fn origin(&self) -> &Path {
         &self.original
     }

@@ -390,6 +390,9 @@ impl App {
                 }
             }
             if self.browser.single.is_some() {
+                if let Some(path) = self.browser.single.as_ref() {
+                    self.player.preview(ui, path);
+                }
                 let visible = self.rows();
                 let pos = visible
                     .iter()

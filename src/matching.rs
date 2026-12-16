@@ -74,6 +74,7 @@ impl App {
                 .show(ui, |ui| {
                     for (n, s) in selected.iter().enumerate() {
                         ui.horizontal(|ui| {
+                            self.player.preview(ui, &s.path);
                             let name = s.path.file_name().unwrap_or_default().to_string_lossy();
                             ui.add_sized([245., 22.], Label::new(name.as_ref()).truncate())
                                 .on_hover_text(name.as_ref());

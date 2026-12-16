@@ -37,6 +37,7 @@ fn batch() -> Result<()> {
         assert!(dest.ends_with(format!("Various/Album/01-03 Café.{ext}")));
         assert!(mask(&song, "../%1", &mut tags, false, 1).is_err());
         let job = Job {
+            target: None,
             song,
             tags,
             dest: dest.clone(),
@@ -374,6 +375,7 @@ fn editor_roundtrip() -> Result<()> {
         apply(
             dir.path(),
             &Job {
+                target: None,
                 song,
                 tags,
                 dest: p.clone(),

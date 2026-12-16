@@ -337,17 +337,32 @@ pub fn write_mp3(p: &Path, j: &Job, cover: Option<&[u8]>) -> Result<()> {
     let existing = load(p)?;
     let new = existing.is_none();
     let mut t = existing.unwrap_or_default();
-    let version = if t.version() == Version::Id3v23 {
+    ensure!(
+        t.version() != Version::Id3v22 || j.target.is_some(),
+        "Choose an explicit conversion for ID3v2.2 in Tools"
+    );
+    let version = if let Some(v) = j.target {
+        v
+    } else if t.version() == Version::Id3v23 {
         Version::Id3v23
     } else {
         Version::Id3v24
     };
     for i in 0..N {
         let value = &j.tags[i];
-        if !new && value == &j.song.tags[i] {
+        let id = code(IDS[i], version);
+        let prior = code(IDS[i], t.version());
+        if !new && value == &j.song.tags[i] && (id == prior || value.is_empty()) {
             continue;
         }
-        let id = code(IDS[i], version);
+        if !new && id != prior {
+            ensure!(mp3_value(&t, id).is_none(), "Conflicting frame {id}");
+            if let Some(name) = prior.strip_prefix(':') {
+                t.remove_extended_text(Some(name), None);
+            } else {
+                t.remove(prior);
+            }
+        }
         if let Some(name) = id.strip_prefix(':') {
             t.remove_extended_text(Some(name), None);
             if !value.is_empty() {

@@ -1065,6 +1065,11 @@ impl App {
                 ui.checkbox(&mut p.hide_file, "Hide file art");
             });
             ui.menu_button("Playlist", |ui| {
+                if ui.button("Playback and playlists…").clicked() {
+                    self.player.open = true;
+                    ui.close_menu();
+                }
+                self.player.controls(ui);
                 ui.label("Track order");
                 if ui.button("Sort by disc and track").clicked() {
                     self.browser.sort.clear();
@@ -1075,6 +1080,10 @@ impl App {
                 ui.label("Right-click a track to move it.");
             });
             ui.menu_button("Tools", |ui| {
+                if ui.button("Format inspector and ID3…").clicked() {
+                    self.player.open = true;
+                    ui.close_menu();
+                }
                 if ui.button("Archive tools…").clicked() {
                     self.archive.open = true;
                     ui.close_menu();

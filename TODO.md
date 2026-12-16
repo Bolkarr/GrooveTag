@@ -116,11 +116,13 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 
 [Track progress in #7](https://github.com/Bolkarr/GrooveTag/issues/7)
 
-- [ ] Publish a per-format matrix of read, write, artwork and preservation tests. Prioritize ALAC, APE, WMA and DSF, then Musepack, AAC, MP4, ASF, True Audio and OptimFROG.
-- [ ] Detect ID3v1, v2.2, v2.3 and v2.4. Provide deliberate conversion and synchronization with loss warnings and a preserve-version default where supported.
+- [x] Publish the README format matrix and add ALAC and MP4 retention fixtures.
+- [ ] Verify APE, Musepack and raw AAC. Investigate safe support for excluded formats.
+- [x] Detect ID3v1 and v2.2–v2.4, preserve v2.3 and v2.4 on normal writes, preview conversions and fill missing fields from v1.
+- [ ] Investigate opt-in synchronization back to v1 with encoding and truncation warnings.
 - [ ] Show unsupported or protected media safely. Test Unicode, multi-value fields, ratings, VBR and artwork retention across containers.
-- [ ] Play the focused file or selection, stop, go back and forward, and launch an external player. Add preview playback to editing and release matching.
-- [ ] Create and import M3U and M3U8 playlists. Preview playlist path updates after renaming.
+- [x] Play the focused file or selection, stop, go back and forward, and launch an external player. Add preview playback to editing and release matching.
+- [x] Create and import M3U and M3U8 playlists. Preview playlist path updates after renaming.
 
 **Acceptance** Test supported formats with generated fixtures, compare decoded audio before and after tag writes, and play a renamed playlist in the expected order.
 

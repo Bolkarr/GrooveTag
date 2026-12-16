@@ -32,7 +32,11 @@ pub fn journal(root: &Path, jobs: &[Job], art: bool) -> Result<()> {
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)?
                 .as_secs(),
-            if art { "art" } else { "tags" }
+            if art || jobs.iter().any(|j| j.target.is_some()) {
+                "art"
+            } else {
+                "tags"
+            }
         ))
         .suffix(".journal")
         .tempfile_in(dir)?;
@@ -290,6 +294,7 @@ impl App {
             }
             if tags != s.tags {
                 jobs.push(Job {
+                    target: None,
                     song: s.clone(),
                     dest: s.path.clone(),
                     tags,
@@ -441,6 +446,7 @@ fn interrupted_batch() -> Result<()> {
         let mut tags = song.tags.clone();
         tags[1] = "New".into();
         app.jobs.push(Job {
+            target: None,
             song,
             dest: path,
             tags,
