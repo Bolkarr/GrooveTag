@@ -13,6 +13,8 @@ pub struct Updater {
     pending: Option<Receiver<Result<Option<Version>>>>,
     pub status: String,
     pub installed: bool,
+    path: Option<PathBuf>,
+    filename_notice: String,
 }
 fn image() -> Option<PathBuf> {
     let p = PathBuf::from(std::env::var_os("GROOVETAG_IMAGE")?);
@@ -157,9 +159,49 @@ fn check_version(path: &Path, current: Version) -> Result<Option<Version>> {
     install(path, file, hash, original)?;
     Ok(Some(version))
 }
+fn correct(path: &Path, current: &Version) -> Result<Option<PathBuf>> {
+    let Some(old) = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.strip_prefix("GrooveTag-"))
+        .and_then(|s| s.strip_suffix("-x86_64.AppImage"))
+        .and_then(|v| Version::parse(v).ok())
+    else {
+        return Ok(None);
+    };
+    if old.cmp_precedence(current) != std::cmp::Ordering::Less {
+        return Ok(None);
+    }
+    let m = path.symlink_metadata()?;
+    ensure!(
+        m.is_file() && m.nlink() == 1,
+        "Linked AppImage name retained"
+    );
+    header(path)?;
+    let dest = path.with_file_name(format!("GrooveTag-{current}-x86_64.AppImage"));
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    renameat_with(CWD, path, CWD, &dest, RenameFlags::NOREPLACE).context(
+        "Could not correct AppImage filename. Check permissions or an existing download",
+    )?;
+    Ok(Some(dest))
+}
 impl Updater {
-    pub fn start(&mut self) {
+    pub fn correct_filename(&mut self) {
         let Some(path) = image() else { return };
+        match correct(&path, &Version::parse(env!("CARGO_PKG_VERSION")).unwrap()) {
+            Ok(Some(dest)) => {
+                self.filename_notice = format!("Updated filename: {}", dest.display());
+                self.path = Some(dest);
+            }
+            Ok(None) => {}
+            Err(e) => self.filename_notice = format!("{e:#}"),
+        }
+    }
+
+    pub fn start(&mut self) {
+        let Some(path) = self.path.clone().or_else(image) else {
+            return;
+        };
         if self.pending.is_some() || self.installed {
             return;
         }
@@ -198,6 +240,9 @@ impl Updater {
                 .clicked()
             {
                 self.start();
+            }
+            if !self.filename_notice.is_empty() {
+                ui.label(&self.filename_notice);
             }
             ui.label(&self.status);
         } else {
@@ -260,5 +305,21 @@ fn live_appimage_upgrade() -> Result<()> {
         .context("No compatible download")?;
     eprintln!("Installed verified {version} in temporary directory");
     assert_eq!(check_version(&path, version)?, None);
+    Ok(())
+}
+
+#[test]
+fn versioned_filename_is_corrected_without_overwriting() -> Result<()> {
+    let t = tempfile::tempdir()?;
+    let old = t.path().join("GrooveTag-1.3.0-rc.2-x86_64.AppImage");
+    let new = t.path().join("GrooveTag-1.4.1-rc.1-x86_64.AppImage");
+    let custom = t.path().join("Music.AppImage");
+    let current = Version::parse("1.4.1-rc.1")?;
+    fs::write(&old, b"\x7fELF1234AI\x02")?;
+    assert_eq!(correct(&old, &current)?, Some(new.clone()));
+    fs::write(&old, b"\x7fELF1234AI\x02other")?;
+    assert!(correct(&old, &current).is_err());
+    assert_eq!(fs::read(&new)?, b"\x7fELF1234AI\x02");
+    assert!(correct(&custom, &current)?.is_none());
     Ok(())
 }

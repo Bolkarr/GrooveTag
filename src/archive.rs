@@ -20,7 +20,7 @@ struct Record {
     before: Vec<String>,
     after: Vec<String>,
 }
-pub fn journal(root: &Path, jobs: &[Job], art: bool) -> Result<()> {
+pub fn journal(root: &Path, jobs: &[Job], art: bool) -> Result<PathBuf> {
     let dir = root.join(".groovetag-backups");
     if !dir.exists() {
         fs::create_dir(&dir)?;
@@ -51,8 +51,8 @@ pub fn journal(root: &Path, jobs: &[Job], art: bool) -> Result<()> {
         .collect();
     serde_json::to_writer(&mut file, &rows)?;
     file.as_file().sync_all()?;
-    file.keep()?;
-    Ok(())
+    let (_, path) = file.keep()?;
+    Ok(path)
 }
 pub fn export(p: &Path, data: &[u8]) -> Result<()> {
     let mut f = tempfile::NamedTempFile::new_in(p.parent().context("Choose an output file")?)?;

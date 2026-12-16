@@ -234,6 +234,16 @@ pub struct Panel {
     status: String,
 }
 impl Panel {
+    pub fn receive_cover(&mut self, ctx: &eg::Context, bytes: Vec<u8>, limit: u32) {
+        match texture(ctx, &bytes) {
+            Ok(t) => {
+                self.source = Some((bytes, t));
+                self.limit = limit;
+                self.status = "Online cover ready".into();
+            }
+            Err(e) => self.status = e.to_string(),
+        }
+    }
     pub fn start(&mut self, files: &[Song]) {
         let (tx, rx) = channel();
         *self = Self {
@@ -287,7 +297,7 @@ fn local(path: &str) -> Result<Vec<u8>> {
 impl App {
     pub fn album_dialog(&mut self, ctx: &eg::Context) {
         let p = &mut self.albums;
-        if !p.open {
+        if !p.open || self.web.is_some() {
             return;
         }
         if let Some(rx) = &p.pending {
@@ -304,6 +314,8 @@ impl App {
                 _ => (),
             }
         }
+        let mut search = None;
+        let mut write = None;
         dialog(ctx, "albums", "Album audit and artwork".into(), |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Close").clicked() {
@@ -398,6 +410,24 @@ impl App {
                 p.open = false;
             }
             ui.label("Click a warning to filter the main list. Show All clears the filter. Checks stay unchanged.");
+            ui.horizontal(|ui| {
+                ui.label("Find cover");
+                for (provider, name) in ["iTunes", "MusicBrainz", "Discogs"].iter().enumerate() {
+                    if ui.button(*name).clicked() {
+                        let tags = &a.rows[0].song.tags;
+                        search = Some((
+                            if tags[7].is_empty() {
+                                tags[0].clone()
+                            } else {
+                                tags[7].clone()
+                            },
+                            a.title.clone(),
+                            tags[3].chars().take(4).collect::<String>(),
+                            provider,
+                        ));
+                    }
+                }
+            });
             let mut load = None;
             ScrollArea::both()
                 .id_salt("auditrows")
@@ -496,6 +526,7 @@ impl App {
                 let source_image = Image::new(tex).max_size(vec2(136., 136.));
                 let mut save = false;
                 let mut preview = false;
+                let mut embed = false;
                 ui.horizontal(|ui| {
                     ui.add(source_image);
                     ui.vertical(|ui| {
@@ -523,10 +554,11 @@ impl App {
                         ui.horizontal(|ui| {
                             save = ui.button("Export cover to album folder").clicked();
                             preview = ui.button("Preview album changes").clicked();
+                            embed = ui.button("Embed now").clicked();
                         });
                     });
                 });
-                if save || preview {
+                if save || preview || embed {
                     let result = (|| -> Result<String> {
                         let data = web::resize(bytes, p.limit)?;
                         if save {
@@ -546,6 +578,10 @@ impl App {
                             "No eligible tracks. Check files or enable album-wide changes."
                         );
                         validate(&self.root, &jobs)?;
+                        if embed {
+                            write = Some((jobs, data));
+                            return Ok(String::new());
+                        }
                         self.jobs = jobs;
                         self.cover = Some(data);
                         p.preview = true;
@@ -556,11 +592,24 @@ impl App {
                 }
             }
         });
+        if write.is_some() {
+            p.open = false;
+        }
         if !p.open {
             p.source = None;
             p.albums.clear();
             p.pending = None;
             p.progress = Default::default();
+        }
+        if let Some((artist, title, year, provider)) = search {
+            self.audit_search(artist, title, year, provider);
+        }
+        if let Some((jobs, bytes)) = write {
+            self.jobs = jobs;
+            self.cover = Some(bytes);
+            let result = self.save();
+            self.cover = None;
+            self.handle(result);
         }
     }
 }

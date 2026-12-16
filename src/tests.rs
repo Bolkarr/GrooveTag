@@ -606,6 +606,14 @@ fn corrupt_file_stops_verified_batch() -> Result<()> {
     app.save()?;
     wait_scan(&mut app);
     assert_eq!(app.undo.len(), 1, "{}", app.status);
+    assert!(app.write_failure.as_ref().unwrap().contains("damaged.flac"));
+    let reports: Vec<_> = std::fs::read_dir(tmp.path().join(".groovetag-backups"))?
+        .flatten()
+        .map(|f| f.path())
+        .filter(|p| p.to_string_lossy().ends_with(".error.txt"))
+        .collect();
+    assert_eq!(reports.len(), 1);
+    assert!(std::fs::read_to_string(&reports[0])?.contains("damaged.flac"));
     assert_eq!(read(&good)?.tags[0], "New artist");
     assert_eq!(std::fs::read(&bad)?, damaged);
     assert_eq!(std::fs::read(&last)?, bytes);

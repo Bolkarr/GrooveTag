@@ -638,6 +638,17 @@ impl App {
             }
             ui.separator();
             ui.add_enabled_ui(!self.scanning(), |ui| {
+                self.transport(ui);
+                if ui.button("Convert…").clicked() {
+                    self.open_convert();
+                }
+                if ui.button("ReplayGain…").clicked() {
+                    self.open_gain();
+                }
+                self.playing_status(ui);
+            });
+            ui.separator();
+            ui.add_enabled_ui(!self.scanning(), |ui| {
                 ui.horizontal(|ui| {
                     if tool(ui, 5, "Edit focused file (F5)") {
                         if let Some(i) = self

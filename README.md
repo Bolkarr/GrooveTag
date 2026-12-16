@@ -1,10 +1,14 @@
-# GrooveTag 1.4.0 RC 1
+# GrooveTag 1.4.1 RC 1
 
 [Offline manual, shortcuts and migration guide](GUIDE.md) · Also available under Help → Offline user guide.
 
 A Linux music tag editor written in Rust with egui, Lofty and rust-id3. GPL-3.0-or-later. Independent project inspired by Tag&Rename.
 
 ![GrooveTag rename view](UI.png)
+
+## Workflow update in 1.4.1
+
+The toolbar includes playback, Convert and ReplayGain. Choose checked tracks, a focused file or the loaded folder, with adjustable parallel processing. F9 now applies specific tags and covers in one window. Album Audit can fetch artwork and embed it directly. See [the guide](GUIDE.md#playback-and-batch-scope).
 
 ## Album audit and artwork in 1.4
 
@@ -35,7 +39,7 @@ Open **Tools → Archive protection**. Scan your top-level folder, review the re
 
 Once a baseline exists, use a terminal, cron or a systemd timer to run the command below. Pick a new report filename for each run.
 
-    ./GrooveTag-1.4.0-rc.1-x86_64.AppImage --verify-archive "$HOME/Music" > "verification-$(date +%s).csv"
+    ./GrooveTag-1.4.1-rc.1-x86_64.AppImage --verify-archive "$HOME/Music" > "verification-$(date +%s).csv"
 
 An optional final argument selects another baseline path, absolute or relative to the library root. This mode runs without a desktop, network checks or automatic updates. It never writes a baseline. It outputs a CSV to standard output and does not enable fuzzy matching. No timer is installed by GrooveTag.
 
@@ -55,13 +59,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-1.4.0-rc.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-1.4.0-rc.1-x86_64.AppImage
-    ./GrooveTag-1.4.0-rc.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-1.4.1-rc.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-1.4.1-rc.1-x86_64.AppImage
+    ./GrooveTag-1.4.1-rc.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-1.4.0-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-1.4.1-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -69,7 +73,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v1.4.0-rc.1
+    git switch --detach v1.4.1-rc.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 
@@ -113,7 +117,7 @@ Start with a copy of an album. Type or drop a folder, open a subfolder on the le
 * Ctrl+F4 edits tags. Check a field to enable editing. Unchecked fields are gray and show shared values or “Mixed values”. Unchecked fields keep their values. A checked blank removes a field. Trim all, Swap and Auto track are separate operations. Copy from Focused File loads values unchecked. Use Edit All Supported Tag Fields to choose which ones to apply. Auto numbering follows list order. Reset edits before switching from a single-track edit to a batch if you do not want to copy its values.
 * Mask Editor can save named profiles. The mask dropdown keeps separate rename and import histories. Try `%f/{albumartist|Various Artists}/%3/Disc %#/%6 - %2` for a format directory and fallback album artist. Auto track supports a starting number, increment, digit count and resets per folder or disc.
 * Shift+F4 reads the end of a path without the extension. Try `%1/%3/%6 - %2` for Artist/Album/02 - Title.flac. Choose unambiguous separators. Use Mask Editor to insert variables. Try `%d - %1 - %2` to skip a prefix, `%cp` for composer and `%co` for conductor. Filename, sequence, bitrate and duration are ignored on import.
-* F9 opens a separate, resizable search window with artist, album and year from your selection. Search MusicBrainz, iTunes or Discogs. Clear the year to include reissues. Load tracks for one or all results. Get downloads artwork and View enlarges it. Choose Load tags, Embed cover or both. Load Album stages the selection for review. Cancel discards the search without changing queued edits. Sort by disc / track first if possible. The first selected row receives the first unskipped track by default. Match tracks lets you compare durations, adjust titles, change track order, match by disc and track number, choose which fields to import or fill empty fields only. Select an online edition manually and review differences before writing. Review every title, especially where filename sorting puts 10 before 2. Excess selected files block the preview. Release-group artwork may differ from your pressing.
+* F9 opens a separate, resizable search window with artist, album and year from your selection. Search MusicBrainz, iTunes or Discogs. Clear the year to include reissues. Load tracks for one or all results. Get downloads artwork and View enlarges it. Choose Load tags, Embed cover or both. Review changes and Apply changes stay in the search window. Cancel discards the search without changing queued edits. Sort by disc / track first if possible. The first selected row receives the first unskipped track by default. Track controls let you compare durations, adjust titles, change track order, match by disc and track number, choose which fields to import or fill empty fields only. Select an online edition manually and review differences before writing. Review every title, especially where filename sorting puts 10 before 2. Excess selected files block the preview. Release-group artwork may differ from your pressing.
 * Drop a JPEG or PNG onto Folder art to preview it, then Save to create a new image file or Embed to queue it for checked tracks. Dropping an image elsewhere immediately queues it for embedding. Use Reset to discard it. Artwork tools also imports folder.jpg or exports to folder.jpg or folder.png without overwriting. A queued cover applies across tabs until reset. MP4 stores untyped artwork, so the first image is treated as the front cover.
 * Preview, Rename, Save Tags and Write Tags open a review showing each path and changed value. Apply changes writes verified copies. Undo restores the latest batch even after a normal exit and restart. The settings file records paths and file stamps for the latest batch. Keep the backup files in place.
 
@@ -122,7 +126,7 @@ Start with a copy of an album. Type or drop a folder, open a subfolder on the le
 1. GrooveTag copies the original to a unique backup and checks the complete file against the source using SHA-256.
 2. It edits a separate copy, reopens the saved tags and checks the expected fields and front cover.
 3. FFprobe compares audio properties. FFmpeg reads every audio stream from the backup and staged copy. GrooveTag compares SHA-256 hashes of both encoded packets and fully decoded 64-bit PCM samples. Artwork is excluded from the audio hashes. Unreadable or mismatched audio blocks replacement.
-4. On Linux, in-place edits use atomic file exchange. The original stays available until a fresh read of the installed file matches the verified copy's whole-file SHA-256. A failed check triggers rollback. Filename-only moves and Undo verify whole-file bytes. These operations require compatible local filesystems.
+4. On Linux, in-place edits prefer atomic file exchange. When exchange is unsupported, GrooveTag verifies an extra rollback copy before attempting a replacing rename. Allow space for that additional copy. The original stays available until a fresh read of the installed file matches the verified copy's whole-file SHA-256. A failed check triggers rollback. Filename-only moves and Undo verify whole-file bytes. These operations require compatible local filesystems.
 5. Batch progress counts verified files. Stop after current file lets the active write finish. A failure stops the batch. Undo covers the successfully saved files.
 
 Audio checks take time, particularly on long tracks. They detect differences and decoder errors but cannot guarantee the original recording was undamaged, preserve every proprietary metadata field or protect against later disk failures. Keep an independent backup.
@@ -193,7 +197,7 @@ Run the playlist test with TEST_FFPLAY=1 and SDL_AUDIODRIVER=dummy to exercise a
 
 ## 1.0 release candidate
 
-The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-1.4.0-rc.1-x86_64.deb or sudo dnf install ./GrooveTag-1.4.0-rc.1-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
+The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-1.4.1-rc.1-x86_64.deb or sudo dnf install ./GrooveTag-1.4.1-rc.1-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
 
 The native package smoke test uses isolated package roots without dependency resolution. Clean desktop distribution testing and Flatpak remain open. The new free-space check estimates backups, temporary files and growth before a batch and again before each write. Other processes, quotas, filesystem overhead and unusually large metadata can still exhaust storage. The estimate does not reserve space.
 

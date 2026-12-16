@@ -1118,11 +1118,11 @@ impl App {
                     ui.close_menu();
                 }
                 if ui.button("ReplayGain…").clicked() {
-                    self.gain.open = true;
+                    self.open_gain();
                     ui.close_menu();
                 }
                 if ui.button("Convert lossless files…").clicked() {
-                    self.converter.open = true;
+                    self.open_convert();
                     ui.close_menu();
                 }
                 if ui.button("Format inspector and ID3…").clicked() {
@@ -1132,25 +1132,6 @@ impl App {
                 if ui.button("Archive tools…").clicked() {
                     self.archive.open = true;
                     ui.close_menu();
-                }
-                for (i, label) in [
-                    "Rename    F4",
-                    "Multi-file    Ctrl+F4",
-                    "Import    Shift+F4",
-                    "Online    F9",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    if ui.button(*label).clicked() {
-                        if i == 3 {
-                            self.open_web();
-                        } else {
-                            self.tab = i;
-                        }
-                        self.browser.prefs.collapsed = false;
-                        ui.close_menu()
-                    }
                 }
             });
             ui.menu_button("Options", |ui| {
@@ -1175,10 +1156,6 @@ impl App {
                     self.guide = true;
                     ui.close_menu();
                 }
-                ui.label("Click to inspect • Double-click or F5 to edit one");
-                ui.label("Ctrl-click toggles • Shift-click selects a range");
-                ui.label("Shift-click headers for multi-column sorting.");
-                ui.label("Hidden checked rows are included in preview.");
                 ui.hyperlink_to("Project guide", "https://github.com/Bolkarr/GrooveTag");
             });
             ui.separator();

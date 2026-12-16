@@ -4,6 +4,7 @@ use std::process::{Child, Command, Stdio};
 pub struct Player {
     pub open: bool,
     child: Option<Child>,
+    paused: bool,
     queue: Vec<PathBuf>,
     index: usize,
     input: String,
@@ -79,6 +80,7 @@ fn info(path: &Path) -> String {
 }
 impl Player {
     pub(crate) fn stop(&mut self) {
+        self.paused = false;
         if let Some(mut c) = self.child.take() {
             let _ = c.kill();
             let _ = c.wait();
@@ -128,6 +130,22 @@ impl Player {
             }
         }
     }
+    fn pause(&mut self) -> Result<()> {
+        use rustix::process::{kill_process, Pid, Signal};
+        let child = self.child.as_mut().context("Play a track first")?;
+        ensure!(child.try_wait()?.is_none(), "Playback ended");
+        let pid = Pid::from_raw(child.id() as i32).context("Invalid player")?;
+        kill_process(
+            pid,
+            if self.paused {
+                Signal::CONT
+            } else {
+                Signal::STOP
+            },
+        )?;
+        self.paused = !self.paused;
+        Ok(())
+    }
     pub fn controls(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             if ui.button("Previous").clicked() {
@@ -135,6 +153,17 @@ impl Player {
             }
             if ui.button("Play").clicked() {
                 self.play(self.index)
+            }
+            if ui
+                .add_enabled(
+                    self.child.is_some(),
+                    Button::new(if self.paused { "Resume" } else { "Pause" }),
+                )
+                .clicked()
+            {
+                if let Err(e) = self.pause() {
+                    self.notice = e.to_string();
+                }
             }
             if ui.button("Stop").clicked() {
                 self.stop();
@@ -161,6 +190,80 @@ impl Player {
     }
 }
 impl App {
+    pub fn transport(&mut self, ui: &mut Ui) {
+        let prev = ui.button("Previous").clicked();
+        let play = ui.button("Play").clicked();
+        if ui
+            .add_enabled(
+                self.player.child.is_some(),
+                Button::new(if self.player.paused {
+                    "Resume"
+                } else {
+                    "Pause"
+                })
+                .min_size(vec2(58., 20.)),
+            )
+            .clicked()
+        {
+            if let Err(e) = self.player.pause() {
+                self.status = e.to_string();
+            }
+        }
+        if ui.button("Stop").clicked() {
+            self.player.stop();
+            self.player.notice.clear();
+        }
+        let next = ui.button("Next").clicked();
+        if prev || play || next {
+            let paths: Vec<_> = self
+                .rows()
+                .into_iter()
+                .map(|i| self.songs[i].path.clone())
+                .collect();
+            let active = self
+                .player
+                .queue
+                .get(self.player.index)
+                .filter(|_| !play && self.player.child.is_some());
+            let focus = active.or(self.browser.focus.as_ref());
+            let i = paths
+                .iter()
+                .position(|p| Some(p) == focus)
+                .or_else(|| {
+                    self.songs
+                        .iter()
+                        .find(|s| s.selected)
+                        .and_then(|s| paths.iter().position(|p| p == &s.path))
+                })
+                .unwrap_or(0);
+            self.player.queue = paths;
+            self.player.play(if prev {
+                i.saturating_sub(1)
+            } else if next {
+                i + 1
+            } else {
+                i
+            });
+        }
+    }
+    pub fn playing_status(&self, ui: &mut Ui) {
+        if let Some(path) = self
+            .player
+            .queue
+            .get(self.player.index)
+            .filter(|_| self.player.child.is_some())
+        {
+            ui.add_sized(
+                [150., 20.],
+                Label::new(path.file_name().unwrap_or_default().to_string_lossy()).truncate(),
+            )
+            .on_hover_text(path.display().to_string());
+        } else if self.player.notice.starts_with("Install")
+            || self.player.notice.starts_with("Playback failed")
+        {
+            ui.label(&self.player.notice);
+        }
+    }
     fn media_action(&mut self, cmd: &str) -> Result<()> {
         let p = &mut self.player;
         let rows: Vec<_> = self.songs.iter().filter(|s| s.selected).collect();
@@ -558,5 +661,18 @@ fn legacy_and_multiple_values() -> Result<()> {
             .collect::<Vec<_>>(),
         ["A", "B"]
     );
+    Ok(())
+}
+
+#[test]
+fn pause_resume_and_stop() -> Result<()> {
+    let mut player = Player::default();
+    player.child = Some(Command::new("sleep").arg("10").spawn()?);
+    player.pause()?;
+    assert!(player.paused);
+    player.pause()?;
+    assert!(!player.paused);
+    player.stop();
+    assert!(player.child.is_none());
     Ok(())
 }

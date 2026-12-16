@@ -42,6 +42,13 @@ pub struct Web {
     max_size: u32,
     use_tags: bool,
     load_after: bool,
+    mapping: matching::Mapping,
+    skip: usize,
+    audit: bool,
+    review: Vec<Job>,
+    staged: Option<Vec<u8>>,
+    saving: bool,
+    apply: bool,
     accept: bool,
     close: bool,
 }
@@ -199,6 +206,7 @@ impl Web {
             self.picture = None;
             self.use_art = false;
             self.choice = index;
+            self.skip = 0;
         }
     }
     fn stop(&mut self) {
@@ -262,7 +270,12 @@ impl Web {
                 Ok(Reply::Art(bytes)) => match texture(ctx, &bytes) {
                     Ok(tex) => {
                         self.picture = Some((bytes, tex));
-                        self.status = "Cover ready • Check Embed cover to stage it.".into();
+                        self.use_art = self.audit || !self.use_tags;
+                        self.status = if self.use_art {
+                            "Cover selected".into()
+                        } else {
+                            "Cover ready • Select Embed cover to include it.".into()
+                        };
                     }
                     Err(e) => self.status = e.to_string(),
                 },
@@ -289,6 +302,42 @@ impl Web {
         }
     }
     fn ui(&mut self, ui: &mut Ui) {
+        if self.saving {
+            return;
+        }
+        if !self.review.is_empty() {
+            ui.heading(format!("Review {} files", self.review.len()));
+            if self.staged.is_some() {
+                ui.horizontal(|ui| {
+                    preview(ui, self.picture.as_ref().map(|p| &p.1), 92.);
+                    ui.label("Embed new front cover");
+                });
+            }
+            ui.label("Each original is backed up and each audio stream verified.");
+            ui.horizontal(|ui| {
+                if ui.button("Back to search").clicked() {
+                    self.review.clear();
+                    self.staged = None;
+                }
+                if ui.button("Apply changes").clicked() {
+                    self.apply = true;
+                }
+            });
+            ScrollArea::vertical()
+                .id_salt("verified-web-review")
+                .show(ui, |ui| {
+                    for j in &self.review {
+                        ui.separator();
+                        ui.strong(j.dest.display().to_string());
+                        for (i, label) in LABEL.iter().enumerate() {
+                            if j.tags[i] != j.song.tags[i] {
+                                ui.label(format!("{label}    {} → {}", j.song.tags[i], j.tags[i]));
+                            }
+                        }
+                    }
+                });
+            return;
+        }
         self.poll(ui.ctx());
         if self.pending.is_some() {
             ui.ctx()
@@ -371,8 +420,12 @@ impl Web {
                     self.selected,
                     time(self.seconds)
                 ));
-                ui.small("Compare editions before loading tags.");
-                ui.small("Changes require review in the main window.");
+                ui.small("Compare editions before selecting a release.");
+                ui.small(if self.audit {
+                    "Return the downloaded picture to Album Audit."
+                } else {
+                    "Review and apply changes here."
+                });
             });
         });
         ui.add_enabled_ui(self.pending.is_none(), |ui| {
@@ -437,7 +490,11 @@ impl Web {
         let mut clicked = None;
         let mut load = false;
         let active = self.pending.is_none();
-        let table_height = (ui.available_height() - 246.).max(110.);
+        let table_height = (ui
+            .available_height()
+            .min(ui.ctx().screen_rect().height() - 155.)
+            - 315.)
+            .max(110.);
         let width = ui.available_width();
         let flex = (width - 502.).max(350.);
         let widths = [
@@ -524,7 +581,9 @@ impl Web {
                                 );
                                 let resp = resp.on_hover_text(v);
                                 pick |= resp.clicked() || resp.double_clicked();
-                                load |= active && resp.double_clicked();
+                                if active && resp.double_clicked() {
+                                    pick = true;
+                                }
                             }
                             ui.allocate_ui_with_layout(
                                 vec2(widths[7], 23.),
@@ -585,21 +644,34 @@ impl Web {
                     .max_height(129.)
                     .show(ui, |ui| {
                         if let Some(i) = selected {
-                            let ts = &self.rows[i].tracks;
+                            let ts = &mut self.rows[i].tracks;
                             if ts.is_empty() {
                                 ui.label(
                                     "Choose Load selected album tracks to preview titles here.",
                                 );
                             }
-                            for t in ts {
-                                ui.label(format!(
-                                    "{}.{:<3}    {}    {} — {}",
-                                    t.disc,
-                                    t.number,
-                                    t.seconds.map(time).unwrap_or_default(),
-                                    t.artist,
-                                    t.title
-                                ));
+                            let mut swap = None;
+                            let len = ts.len();
+                            for (j, t) in ts.iter_mut().enumerate() {
+                                ui.horizontal(|ui| {
+                                    if ui.add_enabled(j > 0, Button::new("▲")).clicked() {
+                                        swap = Some((j, j - 1));
+                                    }
+                                    if ui.add_enabled(j + 1 < len, Button::new("▼")).clicked() {
+                                        swap = Some((j, j + 1));
+                                    }
+                                    ui.label(format!(
+                                        "{}.{}  {}",
+                                        t.disc,
+                                        t.number,
+                                        t.seconds.map(time).unwrap_or_default()
+                                    ));
+                                    ui.add(TextEdit::singleline(&mut t.title).desired_width(212.));
+                                    ui.add(Label::new(&t.artist).truncate());
+                                });
+                            }
+                            if let Some((a, b)) = swap {
+                                ts.swap(a, b);
                             }
                         }
                     });
@@ -618,11 +690,37 @@ impl Web {
             });
         });
         ui.separator();
+        if self.use_tags && !self.audit {
+            ui.horizontal_wrapped(|ui| {
+                for (i, field) in self.mapping.fields.iter_mut().enumerate() {
+                    ui.checkbox(field, LABEL[i]);
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Skip");
+                ui.add(DragValue::new(&mut self.skip).range(0..=999));
+                ui.checkbox(&mut self.mapping.fill_only, "Fill empty fields only");
+                ui.checkbox(
+                    &mut self.mapping.use_positions,
+                    "Match disc and track numbers",
+                )
+                .on_hover_text("Off uses checked files in list order");
+            });
+        }
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut self.use_tags, "Load tags");
+            if !self.audit {
+                ui.checkbox(&mut self.use_tags, "Load tags");
+            }
             ui.add_enabled(
                 self.picture.is_some(),
-                Checkbox::new(&mut self.use_art, "Embed cover"),
+                Checkbox::new(
+                    &mut self.use_art,
+                    if self.audit {
+                        "Use this cover"
+                    } else {
+                        "Embed cover"
+                    },
+                ),
             );
             if self.use_art {
                 ui.label("Max edge");
@@ -652,8 +750,15 @@ impl Web {
                 }
                 load |= ui
                     .add_enabled(
-                        active && selected.is_some() && (self.use_tags || self.use_art),
-                        Button::new("Load Album"),
+                        active
+                            && selected.is_some()
+                            && (self.audit || self.selected > 0)
+                            && (self.use_tags || self.use_art),
+                        Button::new(if self.audit {
+                            "Return cover to audit"
+                        } else {
+                            "Review changes"
+                        }),
                     )
                     .clicked();
             });
@@ -664,7 +769,10 @@ impl Web {
                 self.status = "Downloading cover…".into();
                 self.start(move || art(&a));
             } else if load && active && (self.use_tags || self.use_art) {
-                if self.use_tags && self.rows[i].tracks.is_empty() {
+                if self.use_tags
+                    && self.mapping.fields.iter().any(|v| *v)
+                    && self.rows[i].tracks.is_empty()
+                {
                     self.load_after = true;
                     self.queue.push_back(i);
                     self.poll(ui.ctx());
@@ -716,50 +824,53 @@ impl App {
             web.title = s.tags[2].clone();
             web.year = s.tags[3].chars().take(4).collect();
         }
+        if web.selected == 0 {
+            web.status = "Check tracks before opening F9 to apply changes.".into();
+        }
         self.web = Some(web);
     }
-    fn stage_web(&mut self, web: &Web, ctx: &eg::Context) -> Result<()> {
+    pub fn audit_search(&mut self, artist: String, title: String, year: String, provider: usize) {
+        let mut w = Web {
+            artist,
+            title,
+            year,
+            provider: [Provider::Apple, Provider::MusicBrainz, Provider::Discogs][provider],
+            audit: true,
+            token: std::env::var("GROOVETAG_DISCOGS_TOKEN").unwrap_or_default(),
+            ..Default::default()
+        };
+        w.find(false);
+        self.web = Some(w);
+    }
+    fn stage_web(&self, web: &mut Web) -> Result<()> {
         let row = web
             .rows
             .get(web.choice.context("Select a release")?)
             .context("Missing release")?;
-        ensure!(!web.use_tags || !row.tracks.is_empty(), "Load tracks first");
+        let tracks = web.use_tags && web.mapping.fields.iter().any(|v| *v);
+        ensure!(tracks || web.use_art, "Choose a tag or cover");
+        ensure!(!tracks || !row.tracks.is_empty(), "Load tracks first");
         let cover = if web.use_art {
-            let bytes = resize(
+            Some(resize(
                 &web.picture.as_ref().context("Download a cover first")?.0,
                 web.max_size,
-            )?;
-            let tex = texture(ctx, &bytes)?;
-            Some((bytes, tex))
+            )?)
         } else {
             None
         };
-        self.tab = 3;
-        self.browser.prefs.collapsed = false;
-        self.album = Some(row.album.clone());
-        self.tracks = if web.use_tags {
-            row.tracks.clone()
-        } else {
-            vec![]
+        let plan = App {
+            root: self.root.clone(),
+            songs: self.songs.iter().filter(|s| s.selected).cloned().collect(),
+            tab: 3,
+            album: Some(row.album.clone()),
+            tracks: if tracks { row.tracks.clone() } else { vec![] },
+            mapping: web.mapping.clone(),
+            offset: web.skip,
+            cover,
+            ..Default::default()
         };
-        self.offset = 0;
-        self.mapping = Default::default();
-        if let Some((bytes, tex)) = cover {
-            self.cover = Some(bytes);
-            self.texture = Some(tex);
-            self.browser.prefs.hide_file = false;
-        } else {
-            self.cover = None;
-            self.texture = None;
-            if let Some(i) = self
-                .songs
-                .iter()
-                .position(|s| Some(&s.path) == self.browser.focus.as_ref())
-            {
-                self.inspect(i, ctx);
-            }
-        }
-        self.status = "Release loaded • Check files and preview before writing".into();
+        web.review = plan.plan()?;
+        web.staged = plan.cover;
         Ok(())
     }
     pub fn web_window(&mut self, ctx: &eg::Context) {
@@ -771,6 +882,11 @@ impl App {
             web.selected,
             time(web.seconds)
         );
+        let title = if web.audit {
+            "Find album artwork".to_owned()
+        } else {
+            title
+        };
         ctx.show_viewport_immediate(
             ViewportId::from_hash_of("online-lookup"),
             ViewportBuilder::default()
@@ -779,6 +895,29 @@ impl App {
                 .with_min_inner_size([870., 550.])
                 .with_resizable(true),
             |child, class| {
+                if web.saving {
+                    CentralPanel::default().show(child, |ui| {
+                        if let Some(b) = &self.writing {
+                            child.send_viewport_cmd(ViewportCommand::CancelClose);
+                            ui.heading(format!("{} of {} verified", b.completed, b.total));
+                            ui.label(b.current.display().to_string());
+                            ui.add(ProgressBar::new(b.completed as f32 / b.total as f32));
+                            if ui.button("Stop after current file").clicked() {
+                                b.stop.store(true, std::sync::atomic::Ordering::Release);
+                            }
+                            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                        } else {
+                            ui.heading("Write report");
+                            ui.label(&self.status);
+                            if ui.button("Close").clicked()
+                                || child.input(|i| i.viewport().close_requested())
+                            {
+                                web.close = true;
+                            }
+                        }
+                    });
+                    return;
+                }
                 if child.input(|i| {
                     (!web.zoom && i.key_pressed(Key::Escape)) || i.viewport().close_requested()
                 }) {
@@ -790,7 +929,11 @@ impl App {
                         .default_size([990., 610.])
                         .show(child, |ui| web.ui(ui));
                 } else {
-                    CentralPanel::default().show(child, |ui| web.ui(ui));
+                    CentralPanel::default().show(child, |ui| {
+                        ScrollArea::vertical()
+                            .id_salt("online-content")
+                            .show(ui, |ui| web.ui(ui));
+                    });
                 }
                 if web.zoom {
                     let modal = eg::Modal::new(Id::new("cover-detail")).show(child, |ui| {
@@ -808,13 +951,30 @@ impl App {
             },
         );
         if web.accept && !web.close {
-            match self.stage_web(&web, ctx) {
-                Ok(()) => web.close = true,
-                Err(e) => {
-                    web.status = e.to_string();
-                    web.accept = false;
+            web.accept = false;
+            if web.audit {
+                if let Some((bytes, _)) = web.picture.take() {
+                    self.albums.receive_cover(ctx, bytes, web.max_size);
+                    web.close = true;
                 }
+            } else if let Err(e) = self.stage_web(&mut web) {
+                web.status = format!("{e:#}");
             }
+            ctx.request_repaint();
+        }
+        if web.apply && !web.close {
+            web.apply = false;
+            self.jobs = std::mem::take(&mut web.review);
+            let previous = std::mem::replace(&mut self.cover, web.staged.take());
+            let old_tab = std::mem::replace(&mut self.tab, 3);
+            let result = self.save();
+            self.tab = old_tab;
+            self.cover = previous;
+            match result {
+                Ok(()) => web.saving = true,
+                Err(e) => web.status = format!("{e:#}"),
+            }
+            ctx.request_repaint();
         }
         if !web.close {
             self.web = Some(web);
@@ -930,4 +1090,102 @@ fn edition_ranking_keeps_selection() {
     assert_eq!(w.query().0, "r:123");
     w.masters = true;
     assert_eq!(w.query().0, "r:m:123");
+}
+
+#[test]
+fn cover_only_album_batch_and_selected_fields() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("Music Updates/Artist - 1993 - Album");
+    fs::create_dir_all(&root)?;
+    let mut app = App {
+        root: root.clone(),
+        ..Default::default()
+    };
+    let src = root.join("01 - First.flac");
+    ensure!(
+        std::process::Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=duration=0.25",
+                "-ac",
+                "2",
+                "-metadata",
+                "track=01",
+                "-metadata",
+                "title=Original",
+                "-metadata",
+                "album=Album",
+                "-metadata",
+                "artist=Artist"
+            ])
+            .arg(&src)
+            .status()?
+            .success(),
+        "fixture"
+    );
+    for i in 1..=11 {
+        let path = if i == 1 {
+            src.clone()
+        } else {
+            let path = root.join(format!("{i:02} - Song.flac"));
+            fs::copy(&src, &path)?;
+            path
+        };
+        let mut song = read(&path)?;
+        song.selected = true;
+        app.songs.push(song);
+    }
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(600, 600).write_to(&mut cursor, image::ImageFormat::Jpeg)?;
+    let bytes = cursor.into_inner();
+    let ctx = eg::Context::default();
+    let mut web = Web {
+        choice: Some(0),
+        rows: vec![Release::default()],
+        use_tags: false,
+        use_art: true,
+        picture: Some((bytes.clone(), texture(&ctx, &bytes)?)),
+        ..Default::default()
+    };
+    app.stage_web(&mut web)?;
+    assert_eq!(web.review.len(), 11);
+    assert!(web.review.iter().all(|j| j.tags == j.song.tags));
+    let paths: Vec<_> = app.songs.iter().map(|s| s.path.clone()).collect();
+    app.jobs = std::mem::take(&mut web.review);
+    app.cover = web.staged.take();
+    app.save()?;
+    let start = std::time::Instant::now();
+    while app.writing.is_some() {
+        app.poll_batch();
+        ensure!(start.elapsed().as_secs() < 100, "Batch timeout");
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    assert_eq!(app.undo.len(), 11, "{}", app.status);
+    for path in &paths {
+        assert_eq!(artwork(path)?, bytes);
+        assert_eq!(read(path)?.tags[1], "Original");
+    }
+    let mut song = read(&paths[0])?;
+    song.selected = true;
+    app.songs = vec![song];
+    web.use_art = false;
+    web.use_tags = true;
+    web.mapping.fields = [false; 8];
+    web.mapping.fields[1] = true;
+    web.rows[0].tracks.push(Track {
+        title: "New title".into(),
+        artist: "Different".into(),
+        number: "7".into(),
+        disc: "2".into(),
+        seconds: None,
+    });
+    app.stage_web(&mut web)?;
+    assert_eq!(web.review[0].tags[0], "Artist");
+    assert_eq!(web.review[0].tags[1], "New title");
+    assert!(web.staged.is_none());
+    Ok(())
 }

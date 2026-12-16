@@ -22,7 +22,7 @@ For a file named 02 - Café.flac, use Shift+F4 with %6 - %2 to extract track and
 
 ## Online lookup and artwork
 
-F9 fills in search terms from the current selection. Clear the year to find reissues. Search sends the terms to the chosen provider. Select a release and compare track count, disc and duration. Get downloads the cover. Choose Load tags or Embed cover or both. Load Album stages changes for review. Use Match tracks to correct the order. A folder image is shared, while embedded art belongs to each file.
+F9 fills in search terms from the current selection. Clear the year to find reissues. Search sends the terms to the chosen provider. Select a release and compare track count, disc and duration. Get downloads the cover. Choose Load tags or Embed cover or both. For a cover-only change, uncheck Load tags, download the cover and check Embed cover. Choose Review changes, inspect the paths and click Apply changes in this same window. Wait for the write report. Tag imports have individual field checkboxes, Fill empty fields only, Skip and matching by disc and track number. Edit titles or use the arrows beside loaded tracks to change their order before review. The default order follows checked files, including hidden rows. A folder image is shared, while embedded art belongs to each file.
 
 For lyrics, open F5 and choose Lyrics. Check artist and title before searching. Export timed lyrics to an LRC file for karaoke. Sidecar exports are separate from tag undo.
 
@@ -58,7 +58,7 @@ FFprobe checks the actual codec. FLAC, ALAC, APE and selected integer PCM source
 
 Starting with RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
 
-A verified update replaces the executable under the same filename. Restart when ready. The filename may still show the old version, so check Help for the version running. The old executable is saved beside it with its version and a .bak suffix. To roll back, disable automatic updates, exit normally, and launch the backup. Keep the executable in a writable folder. Never start an untrusted download.
+Restart after an update. On launch, GrooveTag corrects an older standard GrooveTag-VERSION-x86_64.AppImage name to match the running release. Custom names are preserved. Existing destinations are never replaced. Check Help for the running version and any naming error. Update shortcuts that refer to an old path, or use a stable custom name such as GrooveTag.AppImage. The old executable is saved beside it with its version and a .bak suffix. To roll back, disable automatic updates, exit normally, and launch the backup. Keep the executable in a writable folder. Never start an untrusted download.
 
 ## Conversion verification
 
@@ -101,9 +101,15 @@ Check one album and arrange files in disc and track order. For MusicBrainz, ente
 
 For Discogs, select Discogs and enter a personal token using Get token. Search by artist, album and year, or enter a numeric release ID. Masters only switches the search and ID field to master releases. A master may not match your pressing. Inspect track order and artwork. Positions such as A1 are left out of numeric track fields. Only available, supported artwork URLs can be downloaded.
 
+## Playback and batch scope
+
+The main toolbar plays the focused track with FFplay. Previous and Next follow the visible list order captured when playback starts. Play starts from the current focus. Pause toggles to Resume. Stop ends the queue.
+
+Use Convert or ReplayGain and choose Checked files, Focused file or Open folder. Open folder includes filtered tracks and loaded subfolders. Enable Subfolders first if needed. Check the count. Parallel files and Parallel tracks set simultaneous jobs, from one to the CPUs available to GrooveTag. The initial limit is four or fewer. FFmpeg can use additional helper threads. Try one worker on slow network storage. Album loudness uses one ordered measurement. Tag writes remain sequential.
+
 ## Portable exports and ReplayGain
 
-Check your lossless originals and choose **Tools → Convert lossless files**. For a phone, choose MP3 V0, a dedicated output folder outside your library and a path mask such as `%1/%3/%6 - %2`. Leave the mask empty to preserve source paths. Choose M3U8 playlist and Recheck existing, type a profile name and click Save profile. Settings persist on normal exit. Use Load to recall them. Run one profile at a time.
+Check your lossless originals and click **Convert**. The default sibling template `{folder} [{format}]` produces a folder such as `Album [MP3 320]`. Customize the name, enter a custom destination path, or select Save beside originals to keep each input directory and stem. Same-extension outputs beside originals are blocked. Preview the destination paths before starting. For a phone, choose MP3 V0, a dedicated output folder outside your library and a path mask such as `%1/%3/%6 - %2`. Leave the mask empty to preserve source paths. Choose M3U8 playlist and Recheck existing, type a profile name and click Save profile. Settings persist on normal exit. Use Load to recall them. Run one profile at a time.
 
 Recheck existing reruns the audio comparison, checks source artist, album and title when present and compares the first embedded picture where supported. It does not synchronize other metadata. MP3 checks still require a fresh encode. Conflicts leave existing files untouched. After every checked track passes, GrooveTag writes GrooveTag.m3u8 with relative UTF-8 paths in selection list order. A different existing playlist is left intact. Use a new folder for changed selections or presets. Use a filesystem with hard link support.
 
@@ -119,6 +125,13 @@ The audit compares embedded image bytes. Different encodings of the same picture
 
 1. Check the tracks to fix and open the audit. Select the album and confirm its folder.
 2. Click an embedded image size, choose **Folder cover** for a local cover, folder or front image, or enter a JPEG or PNG path and click **Load**. Check the source thumbnail. Local files are limited to 32 MiB.
-3. Keep original dimensions or cap the longest edge at 500, 800 or 1200 pixels. Smaller pictures are never enlarged. Export writes cover.jpg or cover.png beside the tracks without overwriting an existing file.
+3. Online sources are available from the iTunes, MusicBrainz and Discogs buttons. Choose an edition, download its cover and return it to the audit. Discogs requires a personal token. Keep original dimensions or cap the longest edge at 500, 800 or 1200 pixels. Smaller pictures are never enlarged. Export writes cover.jpg or cover.png beside the tracks without overwriting an existing file.
 4. **Preview album changes** fills missing artwork on checked tracks in this album, including filtered tracks. Optionally include unchecked tracks or improve smaller covers. The resized result must increase at least one dimension without decreasing the other. Unreadable embedded images are skipped. Pixel dimensions alone cannot establish image quality.
-5. Review every target path and apply. The normal backups, per-file audio verification and undo apply to embedded changes. Separate CSV and image exports are outside tag undo.
+5. Review every target path and apply. Alternatively, Embed now starts verified writes directly using the same eligibility rules. The normal backups, per-file audio verification and undo apply to embedded changes. Separate CSV and image exports are outside tag undo.
+
+
+## Troubleshooting a stopped write
+
+An artwork journal records the planned paths and text fields. Identical before and after text is normal for a cover-only write. Files inside .groovetag-backups are untouched originals. Inspect the music files outside that directory for embedded artwork. Keep backups until you have checked the results.
+
+A failed batch reports the failing path and error and tries to save a matching .error.txt beside the journal. It stops before the next file. Previously verified writes remain undoable. If a sync mount cannot provide reliable synchronization, do the work on local copies. Never edit the same files from another device during a write. Share the error text with personal paths removed when reporting problems.

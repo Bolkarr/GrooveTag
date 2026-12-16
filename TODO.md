@@ -186,3 +186,13 @@ See [the feature review](FEATURE-REVIEW.md) for further proposals and acceptance
 - [x] Preview checked or whole-album artwork changes and prevent resolution downgrades.
 - [ ] Combine separate disc folders on request and compare against a selected online release.
 - [ ] Add visual similarity checks and manual crop controls.
+
+## 1.4.1 workflow cleanup
+
+- [x] Main playback and batch controls, simpler Tools and Help menus.
+- [x] CPU-aware conversion and track gain workers, sibling folder templates and same-folder destinations.
+- [x] Keep search, field selection, review and verified writes together. Fetch artwork from the audit.
+- [x] Repair stale versioned AppImage names and retain custom names.
+- [x] Surface write errors after refresh, log failure details and verify fallback replacements.
+- [ ] Validate the specific Nextcloud mount with a disposable album and the new write diagnostics.
+- [ ] Benchmark bounded parallel album audits, archive hashing and fingerprint extraction on SSD and network storage.

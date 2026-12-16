@@ -145,12 +145,55 @@ fn exchange(a: &Path, b: &Path) -> Result<()> {
         .context("Filesystem must support atomic exchange")?;
     Ok(())
 }
-// The original stays in the private staging directory until read-back passes.
-// On a move, the original stays at its initial path until the destination passes.
+// Filesystems without RENAME_EXCHANGE can still support a single replacing
+// rename. Prepare and verify a private rollback copy before touching the path.
+fn replace_with_rollback(stage: &Path, dest: &Path, expected: Hash) -> Result<()> {
+    let dir = dest.parent().context("No parent")?;
+    let folder = fs::File::open(dir)?;
+    folder
+        .sync_all()
+        .context("Filesystem cannot sync the destination folder")?;
+    let original_stamp = stamp(dest)?;
+    let rollback = tempfile::NamedTempFile::new_in(dir)?;
+    fs::copy(dest, rollback.path())?;
+    let before = synced(rollback.path())?;
+    ensure!(
+        digest(stage)? == expected && digest(dest)? == before && stamp(dest)? == original_stamp,
+        "File changed before replacement"
+    );
+    fs::rename(stage, dest).context("Filesystem cannot replace the original")?;
+    let verify = (|| -> Result<()> {
+        folder.sync_all()?;
+        ensure!(digest(dest)? == expected, "Installed checksum mismatch");
+        Ok(())
+    })();
+    if let Err(e) = verify {
+        if let Err(failure) = fs::rename(rollback.path(), dest) {
+            let path = rollback.into_temp_path().keep()?;
+            bail!(
+                "Rollback failed ({failure}). Recover the original from {}",
+                path.display()
+            );
+        }
+        folder.sync_all()?;
+        ensure!(
+            digest(dest)? == before,
+            "Rollback failed verification. Recover from .groovetag-backups"
+        );
+        return Err(e.context("Original restored"));
+    }
+    Ok(())
+}
 pub fn install(stage: &Path, src: &Path, dest: &Path, expected: Hash) -> Result<()> {
     let inplace = src == dest;
     if inplace {
-        exchange(stage, dest)?
+        match renameat_with(CWD, stage, CWD, dest, RenameFlags::EXCHANGE) {
+            Ok(()) => {}
+            Err(
+                rustix::io::Errno::INVAL | rustix::io::Errno::NOSYS | rustix::io::Errno::OPNOTSUPP,
+            ) => return replace_with_rollback(stage, dest, expected),
+            Err(e) => return Err(e).context("Could not exchange original and verified copy"),
+        }
     } else {
         fs::hard_link(stage, dest)?;
     }
@@ -229,4 +272,18 @@ mod tests {
         assert!(!dest.exists());
         Ok(())
     }
+}
+
+#[test]
+fn portable_replace_requires_verified_bytes() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dest = tmp.path().join("music.flac");
+    let stage = tmp.path().join("stage");
+    fs::write(&dest, b"original")?;
+    fs::write(&stage, b"verified")?;
+    assert!(replace_with_rollback(&stage, &dest, [0; 32]).is_err());
+    assert_eq!(fs::read(&dest)?, b"original");
+    replace_with_rollback(&stage, &dest, digest(&stage)?)?;
+    assert_eq!(fs::read(&dest)?, b"verified");
+    Ok(())
 }

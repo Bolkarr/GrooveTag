@@ -40,6 +40,7 @@ struct App {
     gain: gain::Panel,
     albums: albums::Panel,
     guide: bool,
+    write_failure: Option<String>,
     player: media::Player,
     archive: archive::Archive,
     root: PathBuf,
@@ -116,6 +117,45 @@ fn texture(ctx: &eg::Context, bytes: &[u8]) -> Result<TextureHandle> {
         ColorImage::from_rgba_unmultiplied([img.width() as _, img.height() as _], &img),
         Default::default(),
     ))
+}
+#[derive(Default, PartialEq, Clone, Copy)]
+enum Scope {
+    #[default]
+    Checked,
+    Focused,
+    Folder,
+}
+impl Scope {
+    fn for_app(a: &App) -> Self {
+        if a.songs.iter().any(|s| s.selected) {
+            Self::Checked
+        } else if a.browser.focus.is_some() {
+            Self::Focused
+        } else {
+            Self::Folder
+        }
+    }
+    fn includes(self, s: &Song, focus: Option<&PathBuf>) -> bool {
+        match self {
+            Self::Checked => s.selected,
+            Self::Focused => Some(&s.path) == focus,
+            Self::Folder => true,
+        }
+    }
+    fn ui(&mut self, ui: &mut Ui, songs: &[Song], focus: Option<&PathBuf>) {
+        ui.horizontal_wrapped(|ui| {
+            ui.radio_value(self, Self::Checked, "Checked files");
+            ui.radio_value(self, Self::Focused, "Focused file");
+            ui.radio_value(self, Self::Folder, "Open folder");
+            ui.label(format!(
+                "{} tracks",
+                songs.iter().filter(|s| self.includes(s, focus)).count()
+            ));
+        });
+        if *self == Self::Folder {
+            ui.label("All loaded tracks, including filtered tracks and any loaded subfolders");
+        }
+    }
 }
 impl App {
     fn reset(&mut self) {
@@ -258,7 +298,7 @@ impl App {
         let jobs = std::mem::take(&mut self.jobs);
         validate(&self.root, &jobs)?;
         preflight(&self.root, &jobs, self.cover.as_deref())?;
-        archive::journal(&self.root, &jobs, self.cover.is_some())?;
+        let journal = archive::journal(&self.root, &jobs, self.cover.is_some())?;
         if matches!(self.tab, 0 | 2) {
             let history = &mut self.browser.prefs.history[self.tab / 2];
             history.retain(|m| m != &self.pattern);
@@ -288,10 +328,16 @@ impl App {
                             }
                         }
                         Err(e) => {
-                            let _ = send.send(WriteEvent::Failed(format!(
-                                "{} • {e:#}",
-                                j.song.path.display()
-                            )));
+                            let mut msg = format!("{} • {e:#}", j.song.path.display());
+                            let report = journal.with_extension("error.txt");
+                            match archive::export(&report, msg.as_bytes()) {
+                                Ok(()) => msg
+                                    .push_str(&format!("\nDetails saved to {}", report.display())),
+                                Err(err) => {
+                                    msg.push_str(&format!("\nCould not save error report: {err}"))
+                                }
+                            }
+                            let _ = send.send(WriteEvent::Failed(msg));
                             return;
                         }
                     }
@@ -323,10 +369,13 @@ impl App {
                     self.undo.push(u);
                 }
                 Ok(WriteEvent::Failed(message)) => {
+                    if self.web.is_none() {
+                        self.write_failure = Some(message.clone());
+                    }
                     break format!(
                         "Stopped after {} verified files • {message}",
                         batch.completed
-                    )
+                    );
                 }
                 Ok(WriteEvent::Done) => {
                     break format!(
@@ -654,7 +703,8 @@ impl eframe::App for App {
         self.updater.poll(ctx);
         self.player.poll(ctx);
         let busy = self.web.is_some() || self.compare_art;
-        let modal = self.writing.is_some()
+        let modal = self.write_failure.is_some()
+            || self.writing.is_some()
             || self.archive.open
             || self.guide
             || self.converter.open
@@ -821,7 +871,21 @@ impl eframe::App for App {
                 ui.add_enabled_ui(!modal && !busy && !self.scanning(), |ui| self.table(ui));
             });
         self.dialogs(ctx);
-        self.batch_progress(ctx);
+        if self.web.is_none() {
+            self.batch_progress(ctx);
+        }
+        if let Some(msg) = self.write_failure.clone() {
+            dialog(ctx, "progress", "Write stopped".into(), |ui| {
+                ui.set_width(490.);
+                ui.label(&msg);
+                if ui.button("Copy details").clicked() {
+                    ui.ctx().copy_text(msg);
+                }
+                if ui.button("Close").clicked() {
+                    self.write_failure = None;
+                }
+            });
+        }
         self.mapping_dialog(ctx);
         self.web_window(ctx);
         self.compare_window(ctx);
@@ -1001,6 +1065,7 @@ fn main() -> eframe::Result {
             }
             a.undo = std::mem::take(&mut prefs.undo);
             a.browser.prefs = prefs;
+            a.updater.correct_filename();
             if a.browser.prefs.auto_update {
                 a.updater.start();
             }

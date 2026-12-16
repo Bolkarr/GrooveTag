@@ -4,13 +4,22 @@ use std::process::Command;
 pub struct Panel {
     pub open: bool,
     album: bool,
+    workers: usize,
+    scope: Scope,
     pending: Option<Receiver<Result<Vec<Job>>>>,
     status: String,
 }
 fn measure(files: &[Song]) -> Result<[String; 2]> {
     ensure!(!files.is_empty(), "Check tracks first");
     let mut cmd = Command::new("ffmpeg");
-    cmd.args(["-nostdin", "-hide_banner", "-nostats", "-xerror"]);
+    cmd.args([
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-xerror",
+        "-filter_complex_threads",
+        "1",
+    ]);
     let mut graph = String::new();
     for (i, f) in files.iter().enumerate() {
         cmd.args([
@@ -60,7 +69,11 @@ fn measure(files: &[Song]) -> Result<[String; 2]> {
     ensure!(peak > 0., "Silent track • no gain applied");
     Ok([format!("{gain:+.2} dB"), format!("{peak:.6}")])
 }
+#[cfg(test)]
 pub(crate) fn analyze(files: Vec<Song>, album: bool) -> Result<Vec<Job>> {
+    analyze_parallel(files, album, 2)
+}
+fn analyze_parallel(files: Vec<Song>, album: bool, workers: usize) -> Result<Vec<Job>> {
     ensure!(!files.is_empty(), "Check one or more tracks");
     for s in &files {
         let info = convert::probe(&s.path)?;
@@ -70,10 +83,20 @@ pub(crate) fn analyze(files: Vec<Song>, album: bool) -> Result<Vec<Job>> {
         );
     }
     let group = if album { Some(measure(&files)?) } else { None };
+    let results: Vec<std::sync::OnceLock<Result<[String; 2]>>> =
+        (0..files.len()).map(|_| Default::default()).collect();
+    convert::parallel(files.len(), workers, &Default::default(), |i| {
+        results[i]
+            .get_or_init(|| measure(std::slice::from_ref(&files[i])))
+            .is_ok()
+    });
     let mut list = Vec::new();
-    for song in files {
+    for (song, result) in files.into_iter().zip(results) {
         let mut tags = song.tags.clone();
-        let [gain, peak] = measure(std::slice::from_ref(&song))?;
+        let [gain, peak] = result
+            .into_inner()
+            .context("Missing measurement")?
+            .with_context(|| song.path.display().to_string())?;
         tags[73] = gain;
         tags[74] = peak;
         if let Some([g, p]) = &group {
@@ -93,6 +116,13 @@ pub(crate) fn analyze(files: Vec<Song>, album: bool) -> Result<Vec<Job>> {
     Ok(list)
 }
 impl App {
+    pub fn open_gain(&mut self) {
+        self.gain.scope = Scope::for_app(self);
+        if self.gain.workers == 0 {
+            self.gain.workers = convert::cpu_count().min(4);
+        }
+        self.gain.open = true;
+    }
     pub fn gain_dialog(&mut self, ctx: &eg::Context) {
         let p = &mut self.gain;
         if !p.open {
@@ -126,19 +156,32 @@ impl App {
         }
         dialog(ctx, "gain", "ReplayGain".into(), |ui| {
             ui.label("Mono or stereo MP3 and FLAC • Metadata only");
-            ui.checkbox(&mut p.album, "Also treat all checked files as one album");
+            ui.add_enabled_ui(p.pending.is_none(), |ui| {
+                p.scope.ui(ui, &self.songs, self.browser.focus.as_ref());
+                ui.horizontal(|ui| {
+                    ui.label("Parallel tracks");
+                    ui.add(DragValue::new(&mut p.workers).range(1..=convert::cpu_count()));
+                });
+                ui.checkbox(&mut p.album, "Also treat these files as one album");
+            });
             ui.label("Track mode preserves existing album values.");
             if p.pending.is_some() {
                 ui.spinner();
                 ui.label("Measuring loudness and peaks…");
             } else if ui.button("Analyze and preview tags").clicked() {
-                let files = self.songs.iter().filter(|s| s.selected).cloned().collect();
+                let files = self
+                    .songs
+                    .iter()
+                    .filter(|s| p.scope.includes(s, self.browser.focus.as_ref()))
+                    .cloned()
+                    .collect();
                 let album = p.album;
+                let workers = p.workers;
                 let (tx, rx) = channel();
                 p.pending = Some(rx);
                 p.status.clear();
                 std::thread::spawn(move || {
-                    let _ = tx.send(analyze(files, album));
+                    let _ = tx.send(analyze_parallel(files, album, workers));
                 });
             }
             ui.label(&p.status);

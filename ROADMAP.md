@@ -170,3 +170,7 @@ Named export profiles, path masks, verified reuse, relative playlists and MP3/FL
 ## v1.4.0-rc.1
 
 Album and artwork audits, report filters, CSV export, album-scoped cover selection, resizing and verified replacement. Groups are folder-local. The next milestone covers synchronized lyrics, editing and automation.
+
+## v1.4.1-rc.1
+
+Toolbar playback and processing, verified parallel conversions, parallel track gain analysis, single-window online edits, artwork lookup in album audits and corrected AppImage filenames. Synchronized lyrics remain planned for 1.5.
