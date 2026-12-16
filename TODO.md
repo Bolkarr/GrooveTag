@@ -86,11 +86,13 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 
 **Acceptance** Compare two editions, remap a missing track without shifting the others, import only selected fields and leave an excluded local file untouched. Exercise failure and cancellation with offline fixtures.
 
-## v0.7.0 — Artwork management
+## v0.7.0 — Online search window and artwork management
 
 [Track progress in #5](https://github.com/Bolkarr/GrooveTag/issues/5)
 
-- [ ] Detect folder, cover and front images in JPEG and PNG. Show dimensions, byte size and an enlarged preview independently for folder and file artwork.
+- [x] Open F9 in a resizable window with selection totals, prefilled fields, album-only search, paging, source links, Stop and track previews.
+- [x] Stage metadata and cover art independently. Offer original size or a 500, 800 or 1200 px maximum edge.
+- [x] Detect folder, cover and front images in JPEG and PNG. Show dimensions, byte size and an enlarged preview independently for folder and file artwork.
 - [ ] Add, drag, remove, save as, copy in either direction, and compare folder and embedded artwork. Confirm deletion of shared folder images separately.
 - [ ] Browse online candidates by size and source. Add crop, resize, compression and resolution preferences.
 - [ ] Support front, back, booklet, disc and artist images where the format allows. Preserve all unrelated pictures.

@@ -363,6 +363,15 @@ impl App {
             "cover.png",
             "front.jpg",
             "front.png",
+            "folder.jpeg",
+            "cover.jpeg",
+            "front.jpeg",
+            "Folder.jpg",
+            "Cover.jpg",
+            "Front.jpg",
+            "Folder.png",
+            "Cover.png",
+            "Front.png",
         ] {
             let p = self.root.join(name);
             if p.symlink_metadata()
@@ -531,9 +540,7 @@ impl App {
             );
         }
         ui.separator();
-        if self.pending.is_some() {
-            ui.spinner();
-        }
+
         ui.label(&self.status);
     }
 }
@@ -1078,7 +1085,11 @@ impl App {
                 .enumerate()
                 {
                     if ui.button(*label).clicked() {
-                        self.tab = i;
+                        if i == 3 {
+                            self.open_web();
+                        } else {
+                            self.tab = i;
+                        }
                         self.browser.prefs.collapsed = false;
                         ui.close_menu()
                     }

@@ -655,7 +655,7 @@ impl App {
                         self.extra = true
                     }
                     if tool(ui, 7, "Online album lookup (F9)") {
-                        self.tab = 3;
+                        self.open_web();
                         self.browser.prefs.collapsed = false
                     }
                     ui.separator();

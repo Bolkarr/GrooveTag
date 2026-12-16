@@ -1,4 +1,4 @@
-# GrooveTag 0.6.0 alpha 1
+# GrooveTag 0.7.0 alpha 1
 
 A Linux music tag editor written in Rust with egui, Lofty and rust-id3. GPL-3.0-or-later. Independent project inspired by Tag&Rename.
 
@@ -12,13 +12,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-0.6.0-alpha.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-0.6.0-alpha.1-x86_64.AppImage
-    ./GrooveTag-0.6.0-alpha.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-0.7.0-alpha.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-0.7.0-alpha.1-x86_64.AppImage
+    ./GrooveTag-0.7.0-alpha.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-0.6.0-alpha.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-0.7.0-alpha.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -26,7 +26,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v0.6.0-alpha.1
+    git switch --detach v0.7.0-alpha.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 
@@ -70,7 +70,7 @@ Start with a copy of an album. Type or drop a folder, open a subfolder on the le
 * Ctrl+F4 edits tags. Check a field to enable editing. Unchecked fields are gray and show shared values or “Mixed values”. Unchecked fields keep their values. A checked blank removes a field. Trim all, Swap and Auto track are separate operations. Copy from Focused File loads values unchecked. Use Edit All Supported Tag Fields to choose which ones to apply. Auto numbering follows list order. Reset edits before switching from a single-track edit to a batch if you do not want to copy its values.
 * Mask Editor can save named profiles. The mask dropdown keeps separate rename and import histories. Try `%f/{albumartist|Various Artists}/%3/Disc %#/%6 - %2` for a format directory and fallback album artist. Auto track supports a starting number, increment, digit count and resets per folder or disc.
 * Shift+F4 reads the end of a path without the extension. Try `%1/%3/%6 - %2` for Artist/Album/02 - Title.flac. Choose unambiguous separators. Use Mask Editor to insert variables. Try `%d - %1 - %2` to skip a prefix, `%cp` for composer and `%co` for conductor. Filename, sequence, bitrate and duration are ignored on import.
-* F9 searches iTunes or MusicBrainz. Type artist and album or use focused tags, press Search, choose a release and click Get tags or Get cover independently. Sort by disc / track first if possible. The first selected row receives the first unskipped track by default. Match tracks lets you compare durations, adjust titles, change track order, match by disc and track number, choose which fields to import or fill empty fields only. Select an online edition manually and review differences before writing. Review every title, especially where filename sorting puts 10 before 2. Excess selected files block the preview. Release-group artwork may differ from your pressing.
+* F9 opens a separate, resizable search window with artist, album and year from your selection. Search MusicBrainz or iTunes. Clear the year to include reissues. Load tracks for one or all results. Get downloads artwork and View enlarges it. Choose Load tags, Embed cover or both. Load Album stages the selection for review. Cancel discards the search without changing queued edits. Sort by disc / track first if possible. The first selected row receives the first unskipped track by default. Match tracks lets you compare durations, adjust titles, change track order, match by disc and track number, choose which fields to import or fill empty fields only. Select an online edition manually and review differences before writing. Review every title, especially where filename sorting puts 10 before 2. Excess selected files block the preview. Release-group artwork may differ from your pressing.
 * Drop a JPEG or PNG onto Folder art to preview it, then Save to create a new image file or Embed to queue it for checked tracks. Dropping an image elsewhere immediately queues it for embedding. Use Reset to discard it. Artwork tools also imports folder.jpg or exports to folder.jpg or folder.png without overwriting. A queued cover applies across tabs until reset. MP4 stores untyped artwork, so the first image is treated as the front cover.
 * Preview, Rename, Save Tags and Write Tags open a review showing each path and changed value. Apply changes writes verified copies. Undo restores the latest batch even after a normal exit and restart. The settings file records paths and file stamps for the latest batch. Keep the backup files in place.
 

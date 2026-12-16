@@ -121,3 +121,9 @@ Archive extensions proposed for GrooveTag include barcode/UPC/EAN, release count
 Keep Rust, egui/eframe, Lofty, image and Cargo tests. Separate UI state, batch planning, metadata mappings, filesystem transactions, artwork and provider adapters as they grow. Evaluate TagLib for gaps, reqwest in place of curl, worker threads or Tokio for background tasks, TOML for preferences, SQLite for cache and recovery, rodio/Symphonia for playback and Chromaprint for fingerprints. These are candidates, not new dependencies.
 
 Use generated audio and anonymous examples in tests. Verify that all unrelated metadata and audio survive a write. Exercise a mixed folder with tracks 9/12 and 3/13, a missing cover, a name collision and a failed save before releasing changes to batch workflows.
+
+## v0.7 alpha 1
+
+F9 opens a separate search window. Compare MusicBrainz or iTunes editions by year, label, track count and duration where available. Inspect the tracks and cover before staging changes. The main window retains track matching and verified writes. Album search uses MusicBrainz by default. MusicBrainz artwork comes from the Cover Art Archive.
+
+The artwork milestone remains open for cropping, additional picture types and finding albums with missing or inconsistent covers. See [TODO](TODO.md).

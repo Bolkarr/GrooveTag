@@ -3,6 +3,7 @@ mod classic;
 mod editor;
 mod lyrics;
 mod matching;
+mod web;
 use browser::*;
 mod library;
 mod online;
@@ -54,14 +55,13 @@ struct App {
     mask_draft: String,
     extra: bool,
     editor: editor::Editor,
-    query: String,
-    apple: bool,
-    albums: Vec<Album>,
+    web: Option<web::Web>,
+    compare_art: bool,
     album: Option<Album>,
     tracks: Vec<Track>,
     mapping: matching::Mapping,
     offset: usize,
-    pending: Option<Receiver<Result<Reply>>>,
+
     texture: Option<TextureHandle>,
     cover: Option<Vec<u8>>,
     image_path: String,
@@ -75,21 +75,24 @@ fn visible(song: &Song, q: &str) -> bool {
         || song.path.to_string_lossy().to_lowercase().contains(q)
         || song.tags[..10].iter().any(|v| v.to_lowercase().contains(q))
 }
-fn texture(ctx: &eg::Context, bytes: &[u8]) -> Result<TextureHandle> {
+fn decode_cover(bytes: &[u8]) -> Result<image::DynamicImage> {
     let mut r = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
     let mut limit = image::Limits::default();
     limit.max_image_width = Some(8192);
     limit.max_image_height = Some(8192);
     limit.max_alloc = Some(128 * 1024 * 1024);
     r.limits(limit);
-    let decoded = r.decode()?;
+    Ok(r.decode()?)
+}
+fn texture(ctx: &eg::Context, bytes: &[u8]) -> Result<TextureHandle> {
+    let decoded = decode_cover(bytes)?;
     let label = format!(
         "{} x {}   {:.1} KB",
         decoded.width(),
         decoded.height(),
         bytes.len() as f64 / 1024.
     );
-    let img = decoded.thumbnail(300, 300).to_rgba8();
+    let img = decoded.thumbnail(650, 650).to_rgba8();
     Ok(ctx.load_texture(
         label,
         ColorImage::from_rgba_unmultiplied([img.width() as _, img.height() as _], &img),
@@ -113,7 +116,7 @@ impl App {
         self.album = None;
         self.tracks.clear();
         self.mapping = Default::default();
-        self.pending = None;
+
         self.offset = 0;
     }
     fn handle(&mut self, r: Result<()>) {
@@ -126,41 +129,6 @@ impl App {
         self.songs.clear();
         self.navigate(&self.root.clone());
         self.browser.after_write = true;
-    }
-    fn request(&mut self, ctx: &eg::Context, f: impl FnOnce() -> Result<Reply> + Send + 'static) {
-        let (tx, rx) = channel();
-        self.pending = Some(rx);
-        self.status = "Contacting music service…".into();
-        let ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send(f());
-            ctx.request_repaint();
-        });
-    }
-    fn poll(&mut self, ctx: &eg::Context) -> Result<()> {
-        if let Some(reply) = self.pending.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.pending = None;
-            match reply? {
-                Reply::Albums(v) => {
-                    self.status = format!("{} matches • Choose the edition", v.len());
-                    self.albums = v;
-                }
-                Reply::Tracks(v) => {
-                    self.offset = 0;
-                    self.status = format!(
-                        "{} tracks • Matched in file list order. Review before applying.",
-                        v.len()
-                    );
-                    self.tracks = v;
-                }
-                Reply::Art(v) => {
-                    self.texture = Some(texture(ctx, &v)?);
-                    self.cover = Some(v);
-                    self.status = "Cover ready to embed in selected tracks".into();
-                }
-            }
-        }
-        Ok(())
     }
     fn plan(&self) -> Result<Vec<Job>> {
         let mut jobs = vec![];
@@ -396,60 +364,44 @@ impl App {
         Ok(())
     }
     fn online(&mut self, ui: &mut Ui) {
+        if let Some(a) = &self.album {
+            ui.strong(format!("{}   —   {}   {}", a.artist, a.name, a.year));
+        }
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.apple, true, "iTunes");
-            ui.selectable_value(&mut self.apple, false, "MusicBrainz");
-            let input = ui.add(
-                TextEdit::singleline(&mut self.query)
-                    .hint_text("Artist and album")
-                    .desired_width(270.),
-            );
-            if ui.button("Search").clicked()
-                || (input.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)))
-            {
-                let q = self.query.trim().to_owned();
-                let apple = self.apple;
-                if !q.is_empty() {
-                    self.reset();
-                    self.albums.clear();
-                    self.request(ui.ctx(), move || search(&q, apple));
+            if ui.button("Search again…").clicked() {
+                self.open_web();
+            }
+            if !self.tracks.is_empty() {
+                if ui.button("Match tracks…").clicked() {
+                    self.mapping.open = true;
+                }
+                ui.label("Skip");
+                ui.add(
+                    DragValue::new(&mut self.offset).range(0..=self.tracks.len().saturating_sub(1)),
+                );
+                if ui.button("Discard tags").clicked() {
+                    self.tracks.clear();
                 }
             }
-            if ui.button("Use focused tags").clicked() {
-                if let Some(s) = self
-                    .songs
-                    .iter()
-                    .find(|s| Some(&s.path) == self.browser.focus.as_ref())
-                    .or_else(|| self.songs.iter().find(|s| s.selected))
-                {
-                    self.query = format!("{} {}", s.tags[0], s.tags[2]);
-                }
+            if ui.button("Clear online edits").clicked() {
+                self.tracks.clear();
+                self.album = None;
+                self.cover = None;
+                self.texture = None;
+                self.tab = 1;
             }
         });
-        ui.columns(2,|u|{
- ScrollArea::vertical().id_salt("albums").max_height(137.).show(&mut u[0],|ui|{
- for a in &self.albums{
- if ui.selectable_label(self.album.as_ref().is_some_and(|x|x.id==a.id),format!("{}  •  {}  ({})   {}",a.artist,a.name,a.year,a.info)).clicked(){
- self.album=Some(a.clone());self.tracks.clear();self.cover=None;self.texture=None;
- }
- }
- });
- let ui=&mut u[1];
- if let Some(a)=self.album.clone(){
- ui.horizontal_wrapped(|ui|{
- if ui.button("Get tags").clicked(){let b=a.clone();self.request(ui.ctx(),move||tracks(&b))}
- if ui.button("Get cover").clicked(){self.request(ui.ctx(),move||art(&a))}
- if !self.tracks.is_empty(){
- if ui.button("Match tracks…").clicked(){self.mapping.open=true;}
- if ui.button("Discard tags").clicked(){self.tracks.clear()}
- ui.label("Skip");ui.add(DragValue::new(&mut self.offset).range(0..=self.tracks.len().saturating_sub(1)));
- }
- });
- ScrollArea::vertical().id_salt("tracks").max_height(100.).show(ui,|ui|{
- for t in self.tracks.iter().skip(self.offset){ui.label(format!("{} · {}    {} — {}",t.disc,t.number,t.title,t.artist));}
- });
- }else{ui.label("Search by artist and album, then select a release.\nDownload tags, artwork or both. Track order follows the file list.");}
- });
+        ScrollArea::vertical()
+            .id_salt("tracks")
+            .max_height(85.)
+            .show(ui, |ui| {
+                for t in self.tracks.iter().skip(self.offset) {
+                    ui.label(format!(
+                        "{} · {}    {} — {}",
+                        t.disc, t.number, t.title, t.artist
+                    ));
+                }
+            });
     }
     fn panels(&mut self, ui: &mut Ui, ctx: &eg::Context) {
         if !self.browser.prefs.collapsed {
@@ -491,10 +443,19 @@ impl App {
                                 }
                             });
                             if let Some(t) = &self.browser.folder_tex {
-                                ui.image((
-                                    t.id(),
-                                    t.size_vec2() * (100. / t.size_vec2().max_elem()),
-                                ));
+                                if ui
+                                    .add(
+                                        Image::new((
+                                            t.id(),
+                                            t.size_vec2() * (100. / t.size_vec2().max_elem()),
+                                        ))
+                                        .sense(Sense::click()),
+                                    )
+                                    .on_hover_text("Compare covers")
+                                    .clicked()
+                                {
+                                    self.compare_art = true;
+                                }
                                 ui.small(t.name());
                                 ui.horizontal(|ui| {
                                     if ui
@@ -559,10 +520,19 @@ impl App {
                                 }
                             });
                             if let Some(tex) = &self.texture {
-                                ui.image((
-                                    tex.id(),
-                                    tex.size_vec2() * (88. / tex.size_vec2().max_elem()),
-                                ));
+                                if ui
+                                    .add(
+                                        Image::new((
+                                            tex.id(),
+                                            tex.size_vec2() * (88. / tex.size_vec2().max_elem()),
+                                        ))
+                                        .sense(Sense::click()),
+                                    )
+                                    .on_hover_text("Compare covers")
+                                    .clicked()
+                                {
+                                    self.compare_art = true;
+                                }
                                 ui.small(tex.name());
                             } else {
                                 ui.add_sized([160., 50.], Label::new("Drop a JPG or PNG"));
@@ -622,7 +592,11 @@ impl App {
             .enumerate()
             {
                 if ui.add(Button::new(*name).selected(self.tab == n)).clicked() {
-                    self.tab = n;
+                    if n == 3 {
+                        self.open_web();
+                    } else {
+                        self.tab = n;
+                    }
                     self.browser.prefs.collapsed = false;
                 }
             }
@@ -656,9 +630,7 @@ impl eframe::App for App {
     }
     fn update(&mut self, ctx: &eg::Context, _: &mut eframe::Frame) {
         self.poll_batch();
-        let reply = self.poll(ctx);
-        self.handle(reply);
-        let busy = self.pending.is_some();
+        let busy = self.web.is_some() || self.compare_art;
         let modal = self.writing.is_some()
             || !self.jobs.is_empty()
             || self.undo_dialog
@@ -686,6 +658,9 @@ impl eframe::App for App {
                 self.edit_one(i, ctx)
             }
         }
+        if !modal && !busy && ctx.input(|i| i.key_pressed(Key::F9)) {
+            self.open_web();
+        }
         if !modal && !busy {
             ctx.input(|i| {
                 if i.key_pressed(Key::F8) {
@@ -701,10 +676,7 @@ impl eframe::App for App {
                         0
                     }
                 }
-                if i.key_pressed(Key::F9) {
-                    self.browser.prefs.collapsed = false;
-                    self.tab = 3
-                }
+
                 if let Some(p) = i.raw.dropped_files.first().and_then(|f| f.path.as_ref()) {
                     dropped = Some((p.clone(), i.pointer.hover_pos()));
                 }
@@ -812,6 +784,8 @@ impl eframe::App for App {
         self.dialogs(ctx);
         self.batch_progress(ctx);
         self.mapping_dialog(ctx);
+        self.web_window(ctx);
+        self.compare_window(ctx);
         if !self.jobs.is_empty() {
             dialog(
                 ctx,
@@ -935,7 +909,7 @@ fn main() -> eframe::Result {
                 step: 1,
                 padding: 1,
                 start: 1,
-                apple: true,
+
                 ..Default::default()
             };
             let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
