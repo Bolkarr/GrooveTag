@@ -166,3 +166,7 @@ F10 offers local matching and optional AcoustID recording lookup. F9 adds MusicB
 ## v1.3.0-rc.2
 
 Named export profiles, path masks, verified reuse, relative playlists and MP3/FLAC ReplayGain preview. Artwork limits and multi-profile queues remain open. Next milestone covers artwork management and album audits.
+
+## v1.4.0-rc.1
+
+Album and artwork audits, report filters, CSV export, album-scoped cover selection, resizing and verified replacement. Groups are folder-local. The next milestone covers synchronized lyrics, editing and automation.

@@ -74,7 +74,7 @@ fn preview(ui: &mut Ui, tex: Option<&TextureHandle>, size: f32) {
         ui.label("No cover");
     }
 }
-fn resize(bytes: &[u8], limit: u32) -> Result<Vec<u8>> {
+pub(crate) fn resize(bytes: &[u8], limit: u32) -> Result<Vec<u8>> {
     if limit == 0 {
         return Ok(bytes.to_vec());
     }

@@ -108,3 +108,17 @@ Check your lossless originals and choose **Tools → Convert lossless files**. F
 Recheck existing reruns the audio comparison, checks source artist, album and title when present and compares the first embedded picture where supported. It does not synchronize other metadata. MP3 checks still require a fresh encode. Conflicts leave existing files untouched. After every checked track passes, GrooveTag writes GrooveTag.m3u8 with relative UTF-8 paths in selection list order. A different existing playlist is left intact. Use a new folder for changed selections or presets. Use a filesystem with hard link support.
 
 For playback leveling, check mono or stereo MP3 and FLAC tracks, then **Tools → ReplayGain**. Enable album mode only when all checked tracks, including hidden ones, belong to one album. FFmpeg's replaygain filter measures each track and, in album mode, the joined audio. Album analysis opens all selected inputs together. Analyze and preview tags, inspect the gain and peak values, then apply. Track mode retains existing album values. The player must support ReplayGain. This writes metadata only and uses the normal backup and audio verification process. Closing analysis discards results and lets the background scan finish.
+
+## Album audit and artwork
+
+Open a folder and enable Subfolders if needed. **Tools → Album audit and artwork** checks all loaded tracks, including hidden and unchecked rows. Close the window to stop the scan. Export CSV writes a new timestamped report under the open folder. It includes local paths, so review it before sharing.
+
+Each group uses the containing folder and trimmed, case-insensitive album title. Separate disc folders are assessed separately. Untagged tracks in the same folder can fall into one group. The audit checks local tags only. Missing totals mean a missing final track cannot be inferred. Review missing or duplicate positions, conflicting totals, mixed years and album artists, missing credits and text containing a Unicode replacement character. Click an album warning to show that group, or a track warning to show matching rows. **Show All** clears the filter. Existing checkmarks are retained.
+
+The audit compares embedded image bytes. Different encodings of the same picture may be flagged. A short edge below 500 pixels is considered low resolution. The first embedded picture is used when no front picture is marked.
+
+1. Check the tracks to fix and open the audit. Select the album and confirm its folder.
+2. Click an embedded image size, choose **Folder cover** for a local cover, folder or front image, or enter a JPEG or PNG path and click **Load**. Check the source thumbnail. Local files are limited to 32 MiB.
+3. Keep original dimensions or cap the longest edge at 500, 800 or 1200 pixels. Smaller pictures are never enlarged. Export writes cover.jpg or cover.png beside the tracks without overwriting an existing file.
+4. **Preview album changes** fills missing artwork on checked tracks in this album, including filtered tracks. Optionally include unchecked tracks or improve smaller covers. The resized result must increase at least one dimension without decreasing the other. Unreadable embedded images are skipped. Pixel dimensions alone cannot establish image quality.
+5. Review every target path and apply. The normal backups, per-file audio verification and undo apply to embedded changes. Separate CSV and image exports are outside tag undo.

@@ -97,7 +97,7 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 - [ ] Add, drag, remove, save as, copy in either direction, and compare folder and embedded artwork. Confirm deletion of shared folder images separately.
 - [ ] Browse online candidates by size and source. Add crop, resize, compression and resolution preferences.
 - [ ] Support front, back, booklet, disc and artist images where the format allows. Preserve all unrelated pictures.
-- [ ] Find missing, low-resolution or inconsistent covers. Allow batch replacement only when absent or improved, scoped by album.
+- [x] Find missing, low-resolution or inconsistent covers. Allow batch replacement only when absent or improved, scoped by album.
 
 **Acceptance** Start with different folder and embedded images. Replace only the selected front covers, preserve back covers and verify the shared folder image remains unchanged unless requested.
 
@@ -178,3 +178,11 @@ See [the feature review](FEATURE-REVIEW.md) for further proposals and acceptance
 - [ ] Add an optional cover size limit with independent picture verification.
 - [ ] Queue multiple export profiles and support filesystems without hard links.
 - [ ] Add album grouping for multi-album gain scans and analysis cancellation.
+
+## 1.4 RC 1
+
+- [x] Group loaded tracks by album and folder and export a CSV report.
+- [x] Filter the main list by album warnings or track issues without changing checks.
+- [x] Preview checked or whole-album artwork changes and prevent resolution downgrades.
+- [ ] Combine separate disc folders on request and compare against a selected online release.
+- [ ] Add visual similarity checks and manual crop controls.

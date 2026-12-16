@@ -1,3 +1,4 @@
+mod albums;
 mod archive;
 mod browser;
 mod classic;
@@ -37,6 +38,7 @@ struct App {
     updater: updater::Updater,
     converter: convert::Converter,
     gain: gain::Panel,
+    albums: albums::Panel,
     guide: bool,
     player: media::Player,
     archive: archive::Archive,
@@ -657,6 +659,7 @@ impl eframe::App for App {
             || self.guide
             || self.converter.open
             || self.gain.open
+            || self.albums.open
             || self.protection.open
             || self.recognition.open
             || self.player.open
@@ -826,6 +829,7 @@ impl eframe::App for App {
         self.media_dialog(ctx);
         self.conversion_dialog(ctx);
         self.gain_dialog(ctx);
+        self.album_dialog(ctx);
         self.protection_dialog(ctx);
         self.identify_dialog(ctx);
         if self.guide {
@@ -900,10 +904,18 @@ if let Some(v)=job.target{ui.label(format!("Convert to {v:?} • Private or inco
                         });
                     ui.horizontal(|ui| {
                         if ui.button("Cancel").clicked() {
+                            if self.albums.preview {
+                                self.cover = None;
+                                self.albums.preview = false;
+                            }
                             self.jobs.clear()
                         }
                         if ui.button("Apply changes").clicked() {
                             let r = self.save();
+                            if self.albums.preview {
+                                self.cover = None;
+                                self.albums.preview = false;
+                            }
                             self.handle(r)
                         }
                     });
@@ -1033,6 +1045,7 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
                     "match" => (ctx.screen_rect().width() - 70.).min(930.),
                     "identify" => (ctx.screen_rect().width() - 90.).min(1030.),
                     "protect" => (ctx.screen_rect().width() - 90.).min(1040.),
+                    "albums" => (ctx.screen_rect().width() - 70.).min(1020.),
                     "convert" => 760.,
                     "guide" => 720.,
                     "media" => 770.,

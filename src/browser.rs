@@ -336,6 +336,7 @@ impl App {
         self.reset();
         self.filter.clear();
         self.songs = songs;
+        self.albums = Default::default();
         self.address = root.display().to_string();
         self.root = root.clone();
         let b = &mut self.browser;
@@ -400,6 +401,14 @@ impl App {
             .iter()
             .enumerate()
             .filter_map(|(i, s)| {
+                if self
+                    .albums
+                    .filter
+                    .as_ref()
+                    .is_some_and(|set| !set.contains(&s.path))
+                {
+                    return None;
+                }
                 if self.browser.hide && s.selected {
                     return None;
                 }
@@ -443,6 +452,7 @@ impl App {
             3 => self.browser.hide = true,
             _ => {
                 self.browser.hide = false;
+                self.albums.filter = None;
                 self.filter.clear()
             }
         }
@@ -768,6 +778,9 @@ impl App {
                 if ui.button(*label).clicked() {
                     self.select_rows(n + 2)
                 }
+            }
+            if self.albums.filter.is_some() {
+                ui.label("Album audit filter active");
             }
             ui.menu_button("Columns", |ui| self.columns(ui));
         });
@@ -1098,6 +1111,10 @@ impl App {
                     .clicked()
                 {
                     self.protection.show(&self.root);
+                    ui.close_menu();
+                }
+                if ui.button("Album audit and artwork…").clicked() {
+                    self.albums.start(&self.songs);
                     ui.close_menu();
                 }
                 if ui.button("ReplayGain…").clicked() {
