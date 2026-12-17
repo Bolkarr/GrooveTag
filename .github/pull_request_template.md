@@ -1,7 +1,11 @@
-## What changes and why?
+## Summary and target branch
 
-## How did you test it?
+Link related issues and give an example of the changed behavior.
 
-- [ ] Formatting and offline tests pass.
-- [ ] I added regression coverage or explained why it is unnecessary.
-- [ ] For file operations, I checked preview, collision handling and recovery on disposable tracks.
+## Verification
+
+- [ ] Listed commands, results and any skipped checks.
+- [ ] Added regression coverage or explained why it does not apply.
+- [ ] For file operations, tested scope, collisions, verification, cancellation and recovery on disposable files.
+- [ ] For interface changes, checked keyboard and mouse workflows and included redacted screenshots.
+- [ ] Updated affected documentation and distinguished released features from proposals.

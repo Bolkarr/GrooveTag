@@ -6,6 +6,12 @@ title: ""
 
 ## What are you trying to do?
 
+Describe your workflow and where it slows down. Link related roadmap items.
+
 ## Example input and desired result
 
-## How should this handle missing tags or conflicting filenames?
+Use invented filenames and fields. Include selection scope and expected preview.
+
+## Safety and acceptance checks
+
+What should happen with missing tags, existing destinations, offline providers or interrupted writes? How can we verify success?

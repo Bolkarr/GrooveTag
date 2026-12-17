@@ -2,20 +2,22 @@
 
 The main goal is to make a large archive safe to maintain while keeping familiar file lists, keyboard shortcuts and previews. This is a review of published features and the supplied Tag&Rename screenshots. It does not benchmark competing programs or cover every product.
 
-## Recommended work
+## Status in 1.5 RC 1
 
-| Priority | Proposed workflow | How to tell it works |
+| Workflow | Available | Opportunity |
 |---|---|---|
-| 1 | **Verify archive** from Tools. Save a local manifest of paths, file hashes, audio hashes, sample counts and last verification dates. | A tag-only edit differs from changed audio. Missing, unreadable, moved and new files are separate results. A rescan never replaces the trusted baseline automatically. |
-| 2 | **Review duplicates** by file hash, decoded sample identity and optional fingerprint similarity. Compare format, mastering, tags, cover, path and playlists side by side. | A FLAC and its MP3 derivative appear as related recordings. Distinct live takes stay separate until reviewed. Nothing is deleted automatically. |
-| 3 | **Identify an unknown album** with local Chromaprint and optional AcoustID. Show duration, country, catalog number and match confidence in the existing F9 window. | Local-only mode sends nothing. An online request requires opt-in. Ambiguous editions require manual selection and preview. |
-| 4 | **Make portable copies** with named conversion profiles for car, phone and home. Include folder masks, artwork limits, playlists and incremental export. | One FLAC library can feed both V0 and 320 kbps folders. A rerun skips verified outputs, reports conflicts and never deletes unrelated files. |
-| 5 | **Album quality report** for missing art, inconsistent disc totals, low-resolution images, mixed years, missing credits, artwork differences and possible encoding errors. | Each warning filters the main list. Corrections use existing review and undo. |
-| 6 | **ReplayGain** analysis with track and album loudness, peak values and tag-only writes. | A quiet introduction stays quiet relative to the album. Audio fingerprints and decoded audio checksums stay unchanged. |
-| 7 | **Spreadsheet editing** with paste across rows, split and merge multi-value tags, keyboard fill-down and saved cleanup chains. | Pasting into filtered rows previews the exact target paths and leaves hidden rows alone. |
-| 8 | **Karaoke and classical tools** with synchronized LRC editing, playback offset correction, work, movement, performers and conductor roles. | LRC round trips preserve timestamps and Unicode. Different recordings of the same work keep separate performer credits. |
-| 9 | **CUE and disc images** with gap-aware splitting and optional external rip verification. | Track boundaries match the cue sheet. Report database absence separately from a confirmed mismatch. |
-| 10 | **Automation** with a dry-run CLI, saved searches, rule-based playlists and watched folders that queue proposals. | GUI and CLI previews agree. Folder monitoring never edits a file still being copied. |
+| Archive verification | Baselines and read-only CLI reports | Benchmark large and remote archives |
+| Duplicate review | File and sample comparisons | Show playlist references before resolving duplicates |
+| Identification | Local fingerprints and optional AcoustID in F10, edition ranking in F9 | Resolve ambiguous multi-disc matches |
+| Portable copies | Saved profiles, incremental checks and relative playlists | Queue destinations and verify cover size limits |
+| Album audit | Artwork checks, resizing and reports | Visual similarity and crop controls |
+| ReplayGain | MP3 and FLAC track and single-album modes | Group multiple albums and cancel analysis |
+| Spreadsheet workflows | CSV exchange and saved cleanup rules | Preview rectangular paste and keyboard fill-down |
+| Karaoke and classical | LRC editing, timing shifts and credits | SYLT writes and richer work and movement metadata |
+| Disc images | Individual file workflows | Investigate gap-aware CUE splitting and rip verification |
+| Automation | Archive verification and JSON Lines rule previews | Saved searches, rule playlists and watched-folder proposals |
+
+The [roadmap](ROADMAP.md) prioritizes a subset of these opportunities. See the [checklist](TODO.md) for outstanding release tests.
 
 ## Products and sources
 

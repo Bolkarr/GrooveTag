@@ -1,3 +1,7 @@
+## GrooveTag 1.5 release candidate
+
+Use Help to check your running version. This guide covers the 1.5 RC features.
+
 ## First album
 
 Start with a copy of one album and keep an independent backup. Install FFmpeg and FFprobe for verified saves, FFplay for playback and curl for web searches. Open a folder in the address bar. GrooveTag includes non-hidden subfolders automatically and skips symlinks. Use the header checkbox to select all matching tracks, including collapsed branches. A filter can hide checked tracks. Use Show All before applying a batch.
@@ -67,13 +71,13 @@ Playlist → Playback and playlists can queue checked tracks in list order. Load
 
 ## Recovery
 
-The space estimate includes full backups, temporary staging and room for metadata. Quotas, concurrent writes and format overhead can still cause failure. Stop lets the current file finish. Earlier successful files stay changed. Undo restores the last recorded batch while its backups and installed files remain unchanged. Exit normally to retain Undo across restarts.
+The space estimate includes full backups, temporary staging and room for metadata. Quotas, concurrent writes and format overhead can still cause failure. Stop lets active files finish. Earlier successful files stay changed. Successful F9 and To files writes clean up their own backups and have no Undo. For manual edits, Undo restores the last recorded batch while its backups and installed files remain unchanged. Exit normally to retain Undo across restarts.
 
-After interruption, refresh and check the original tracks. Open Archive tools → History. For a tag-only batch, select its journal and preview Resume or Restore journal. For moves, artwork and conversions, inspect the originals under .groovetag-backups. Copy originals to a separate location before resolving conflicts. Never delete that folder while recovery is pending.
+After interruption, refresh and check the original tracks. Open Archive tools → History. For a tag-only batch, select its journal and preview Resume or Restore journal. For moves and artwork, inspect retained originals under .groovetag-backups. Conversion leaves the source in its original location. Copy originals to a separate location before resolving conflicts. Never delete that folder while recovery is pending.
 
 ## Migration and removal
 
-From 0.9, close the old app normally. Copy the settings file under ~/.config/groovetag/browser.json or your XDG configuration directory. Keep the music paths and .groovetag-backups unchanged. Verify the downloaded checksum, switch to the new executable and test on copies. Avoid running two versions at once.
+Before upgrading, close the old app normally. Copy the settings file under ~/.config/groovetag/browser.json or your XDG configuration directory. Keep the music paths and .groovetag-backups unchanged. Verify the downloaded checksum, switch to the new executable and test on copies. Avoid running two versions at once.
 
 From Tag&Rename, recreate saved masks with Linux / separators. Check the preview and test one album before changing a library. Playlists with Windows drive paths need local paths first. Existing ID3v2.3 and v2.4 tags keep their version on ordinary edits. Conversion can discard unsupported frames.
 
@@ -81,15 +85,15 @@ To uninstall an AppImage, close it and remove the executable. For installed pack
 
 ## Convert lossless files
 
-Check tracks and choose Tools → Convert lossless files. Choose an output folder and preset. Converted is relative to the library folder. The preview preserves subfolders. Choose a separate destination for each preset. Existing files and conflicting output names block the batch.
+Choose Convert on the toolbar and confirm the source scope, preset and destination. See Portable exports and ReplayGain for folder templates and profiles. Choose a separate destination for each preset. Existing files and conflicting output names block the batch.
 
 Use MP3 320 kbps for a fixed rate or V0 for high-quality variable bitrate. V2, 256 and 192 kbps are smaller alternatives. MP3 supports mono and stereo here. High sample rates are converted to 44.1 or 48 kHz. FLAC, Apple Lossless and 24-bit WAV must reproduce the exact decoded integer samples. WAV omits artwork. Other formats attempt to copy compatible tags and the first embedded picture. Keep your originals, including any additional pictures and custom fields.
 
-FFprobe checks the actual codec. FLAC, ALAC, APE and selected integer PCM sources are eligible. Mixed selections skip unsupported files. A lossless container cannot reveal whether its audio was previously compressed with a lossy codec. FFmpeg must include libmp3lame for MP3. Cancel allows the current verification to finish and keeps earlier completed outputs.
+FFprobe checks the actual codec. FLAC, ALAC, APE and selected integer PCM sources are eligible. Mixed selections skip unsupported files. A lossless container cannot reveal whether its audio was previously compressed with a lossy codec. FFmpeg must include libmp3lame for MP3. Cancel allows active verifications to finish and keeps earlier completed outputs.
 
 ## Automatic updates
 
-Starting with RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
+Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
 
 Choose **Restart now** in the status bar after an AppImage update to reopen the current folder. Finish active work first. On launch, GrooveTag corrects an older standard GrooveTag-VERSION-x86_64.AppImage name to match the running release. Custom names are preserved. Existing destinations are never replaced. Check Help for the running version and any naming error. Update shortcuts that refer to an old path, or use a stable custom name such as GrooveTag.AppImage. The updater keeps the most recent recognized AppImage backup beside the executable. After the updated build exits normally, the next launch of that same build and path removes the backup. A crash before the first clean exit leaves the backup in place. Linked, modified and unrecognized backup files are left alone. This policy does not remove music recovery files. To roll back, disable updates and copy the backup to a new executable AppImage name before the second launch. Keep the executable in a writable folder. Never start an untrusted download.
 
@@ -167,4 +171,4 @@ The audit compares embedded image bytes. Different encodings of the same picture
 
 An artwork journal records the planned paths and text fields. Identical before and after text is normal for a cover-only write. Files inside .groovetag-backups are untouched originals. Inspect the music files outside that directory for embedded artwork. Keep backups until you have checked the results.
 
-A failed batch reports the failing path and error and tries to save a matching .error.txt beside the journal. It stops before the next file. Previously verified writes remain undoable. If a sync mount cannot provide reliable synchronization, do the work on local copies. Never edit the same files from another device during a write. Share the error text with personal paths removed when reporting problems.
+A failed batch reports the failing path and error and tries to save a matching .error.txt beside the journal. Active writes may still finish. Inspect each result and retain recovery files for any partial batch. If a sync mount cannot provide reliable synchronization, do the work on local copies. Never edit the same files from another device during a write. Share the error text with personal paths removed when reporting problems.
