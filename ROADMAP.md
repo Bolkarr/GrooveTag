@@ -1,6 +1,6 @@
 # GrooveTag roadmap
 
-**Current public build — [1.5.0-rc.2](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.5.0-rc.2)**
+**Current public build — [1.6.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.6.0-rc.1)**
 
 The 1.5 release candidate includes timed lyrics, read-only rule previews and changes to F9 positioning and AppImage rollback. The [changelog](CHANGELOG.md) covers every public prerelease since 0.3. The [checklist](TODO.md) tracks remaining tests and implementation work.
 

@@ -1,6 +1,6 @@
 use super::*;
 use id3::{frame, TagLike, Version};
-const N: usize = 77;
+const N: usize = 82;
 pub const LABEL: [&str; N] = [
     "Artist",
     "Title",
@@ -79,6 +79,11 @@ pub const LABEL: [&str; N] = [
     "Track peak",
     "Album gain",
     "Album peak",
+    "Work",
+    "Movement",
+    "Movement number",
+    "Movement total",
+    "Soloist",
 ];
 pub const IDS: [&str; N] = [
     "TPE1",
@@ -158,6 +163,11 @@ pub const IDS: [&str; N] = [
     ":REPLAYGAIN_TRACK_PEAK",
     ":REPLAYGAIN_ALBUM_GAIN",
     ":REPLAYGAIN_ALBUM_PEAK",
+    ":WORK",
+    ":MOVEMENT",
+    ":MOVEMENTNUMBER",
+    ":MOVEMENTTOTAL",
+    ":SOLOIST",
 ];
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slots<T>([T; N]);

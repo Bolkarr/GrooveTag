@@ -258,9 +258,10 @@ impl App {
                         .get(&r.path)
                         .context("Check every original file in this batch")?;
                     ensure!(
-                        r.before.len() == LABEL.len()
-                            && r.after.len() == LABEL.len()
-                            && (s.tags[..] == r.before || s.tags[..] == r.after),
+                        [77, LABEL.len()].contains(&r.before.len())
+                            && r.after.len() == r.before.len()
+                            && (s.tags[..r.before.len()] == r.before
+                                || s.tags[..r.after.len()] == r.after),
                         "Conflicting edits — {}",
                         r.path.display()
                     );

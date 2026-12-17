@@ -306,13 +306,21 @@ impl App {
                     2 => 20..33,
                     3 => 33..46,
                     4 => 46..52,
-                    _ => 52..LABEL.len(),
+                    7 => 77..LABEL.len(),
+                    _ => 52..77,
                 };
                 if page == 2 {
                     ui.horizontal(|ui| {
                         self.field(ui, 7, 245.);
                         self.field(ui, 12, 245.);
                     });
+                }
+                if page == 7 {
+                    ui.horizontal(|ui| {
+                        self.field(ui, 8, 245.);
+                        self.field(ui, 12, 245.);
+                    });
+                    ui.small("Work and movement fields use named metadata on MP3 and Vorbis comments on FLAC.");
                 }
                 if page == 5 {
                     ui.small(
@@ -362,6 +370,7 @@ impl App {
                 "Sorting",
                 "ID3v2.4",
                 "Frames",
+                "Classical",
             ]
             .iter()
             .enumerate()

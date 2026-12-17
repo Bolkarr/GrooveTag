@@ -1007,6 +1007,9 @@ impl Web {
                     "Match disc and track numbers",
                 )
                 .on_hover_text("Off uses checked files in list order");
+                if self.mapping.use_positions {
+                    ui.checkbox(&mut self.mapping.folder_disc, "Use CD / Disc folders");
+                }
                 ui.checkbox(&mut self.expanded, "Show all local fields");
             });
         }

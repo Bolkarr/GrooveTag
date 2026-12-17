@@ -22,6 +22,7 @@ pub struct Mapping {
     pub fill_only: bool,
     pub fields: [bool; IMPORT.len()],
     pub use_positions: bool,
+    pub folder_disc: bool,
 }
 impl Default for Mapping {
     fn default() -> Self {
@@ -30,11 +31,25 @@ impl Default for Mapping {
             fill_only: false,
             fields: [true; IMPORT.len()],
             use_positions: false,
+            folder_disc: false,
         }
     }
 }
 fn number(s: &str) -> Option<u32> {
     s.split('/').next()?.trim().parse().ok()
+}
+pub fn disc_folder(path: &Path) -> Option<u32> {
+    let name = path
+        .parent()?
+        .file_name()?
+        .to_str()?
+        .trim()
+        .to_ascii_lowercase();
+    let n = ["disc", "disk", "cd"]
+        .iter()
+        .find_map(|prefix| name.strip_prefix(prefix))?
+        .trim_start_matches([' ', '-', '_']);
+    n.parse::<u32>().ok().filter(|v| *v > 0)
 }
 impl Mapping {
     pub fn index(&self, s: &Song, order: usize, tracks: &[Track], skip: usize) -> Result<usize> {
@@ -43,7 +58,17 @@ impl Mapping {
         }
         let n = number(&s.tags[5])
             .context("Missing track number. Switch to list order or fix numbering.")?;
-        let disc = number(&s.tags[6]);
+        let mut disc = number(&s.tags[6]);
+        if self.folder_disc {
+            if let Some(d) = disc_folder(&s.path) {
+                ensure!(
+                    s.tags[6].trim().is_empty() || disc == Some(d),
+                    "Disc tag and folder disagree. Check {}",
+                    s.path.display()
+                );
+                disc = Some(d);
+            }
+        }
         let mut matches = tracks.iter().enumerate().skip(skip).filter(|(_, t)| {
             number(&t.number) == Some(n) && disc.is_none_or(|d| number(&t.disc) == Some(d))
         });

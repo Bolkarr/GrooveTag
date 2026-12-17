@@ -1,4 +1,4 @@
-# GrooveTag 1.5 RC reference
+# GrooveTag 1.6 RC reference
 
 [User guide](GUIDE.md) · [Build instructions](README.md#running) · [Release history](CHANGELOG.md)
 
@@ -28,6 +28,7 @@ The editor defines these fields. Storage and interoperability depend on the form
 - File type, Involved people, Language, Length (ms), Musician credits, Media, Original album, Original filename
 - Owner, Produced notice, Station owner, Encoder settings, Disc subtitle, Copyright URL, Payment URL, Publisher URL
 - Custom notes, Track gain, Track peak, Album gain, Album peak
+- Work, Movement, Movement number, Movement total, Soloist
 
 ## File tag editor
 
@@ -41,7 +42,7 @@ Apply skips the review dialog and still validates, backs up and checks each writ
 
 New MP3 tags use [ID3v2.4](https://id3.org/id3v2.4.0-frames). Existing [v2.3](https://id3.org/id3v2.3.0) tags keep their version. Use four digits for v2.3 years. Some fields use named TXXX extensions, including podcast and video metadata. Other players may not recognize these. The Frames page lists all 83 v2.4 frame types and shows the actual MP3 frame IDs. Specialized data such as encryption, timing events and synchronized lyrics are read-only. Rating uses 0–255. Use 1 or 0 for compilation and podcast flags. Credits use `role=name` pairs separated by a semicolon and a space.
 
-All 77 editor fields have round-trip tests on generated MP3 and FLAC files. Other containers support subsets. Unsupported or unverifiable changes stop the batch. Numeric formats may normalize padding. Check your player with sample copies first.
+All 82 editor fields have round-trip tests on generated MP3 and FLAC files. Other containers support subsets. Unsupported or unverifiable changes stop the batch. Numeric formats may normalize padding. Check your player with sample copies first.
 
 Drag the blue title bars to position Tag Editor, Mask Editor, Preview and Undo inside the main window. Save and Previous / Save and Next follow the current filtered list, saving changes before moving. Cancel offers to discard pending edits. Back leaves them staged.
 
@@ -88,7 +89,7 @@ Generated fixtures in src/tests.rs and src/media.rs. All writes check the staged
 |---|---|---|---|---|
 | MP3 | Yes | v2.3 and v2.4 | Embed | Unicode, VBR conversion, ratings, multiple artists, undo |
 | MP3 legacy | v1 and v2.2 detection | No legacy output | Untested | Explicit upgrade required for v2.2 |
-| FLAC | Yes | Yes | Embed | 77 fields, undo |
+| FLAC | Yes | Yes | Embed | 82 fields, undo |
 | M4A / ALAC | Yes | Title | Embed | Cover retained during second edit |
 | MP4 / AAC | Yes | Title | Embed | Cover retained during second edit |
 | M4A / AAC | Yes | Common fields | Embed | Undo |
@@ -103,7 +104,7 @@ Run the playlist test with TEST_FFPLAY=1 and SDL_AUDIODRIVER=dummy to exercise a
 
 Once a baseline exists, use a terminal, cron or a systemd timer to run the command below. Pick a new report filename for each run.
 
-    ./GrooveTag-1.5.0-rc.2-x86_64.AppImage --verify-archive "$HOME/Music" > "verification-$(date +%s).csv"
+    ./GrooveTag-1.6.0-rc.1-x86_64.AppImage --verify-archive "$HOME/Music" > "verification-$(date +%s).csv"
 
 An optional final argument selects another baseline path, absolute or relative to the library root. This mode runs without a desktop, network checks or automatic updates. It never writes a baseline. It outputs a CSV to standard output and does not enable fuzzy matching. No timer is installed by GrooveTag.
 
@@ -117,7 +118,7 @@ A baseline records the root path, UTC Unix timestamp, relative paths, whole-file
 
 ## Native packages
 
-The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-1.5.0-rc.2-x86_64.deb or sudo dnf install ./GrooveTag-1.5.0-rc.2-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
+The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-1.6.0-rc.1-x86_64.deb or sudo dnf install ./GrooveTag-1.6.0-rc.1-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
 
 The native package smoke test uses isolated package roots without dependency resolution. Clean desktop distribution testing and Flatpak remain open. The new free-space check estimates backups, temporary files and growth before a batch and again before each write. Other processes, quotas, filesystem overhead and unusually large metadata can still exhaust storage. The estimate does not reserve space.
 

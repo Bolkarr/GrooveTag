@@ -1,4 +1,4 @@
-## GrooveTag 1.5 release candidate
+## GrooveTag 1.6 release candidate
 
 Use Help to check your running version. This guide covers the 1.5 RC features.
 
@@ -37,7 +37,7 @@ For a file named 02 - Café.flac, use Shift+F4 with %6 - %2 to extract track and
 Check the files you want to update, then press F9. The search window centers on GrooveTag when it opens. On Wayland without global coordinates, the window appears inside GrooveTag. Some window managers control placement. Every field and the cover start unchecked.
 
 1. Search by artist and album. Clear the year to find reissues. The search terms go to the selected provider.
-2. Choose an edition and load its tracks. Drag the horizontal grip to make the track list taller. Drag the vertical grip to adjust the track list width. Select a track to compare **Current file** and **Online release**. The online title is editable. Hover over long values to read them. **Show all local fields** includes the rest of the 77 editor fields for reference.
+2. Choose an edition and load its tracks. Drag the horizontal grip to make the track list taller. Drag the vertical grip to adjust the track list width. Select a track to compare **Current file** and **Online release**. The online title is editable. Hover over long values to read them. **Show all local fields** includes the rest of the 82 editor fields for reference.
 3. The up and down arrows reorder online tracks for matching in list order. They never move your files. **Skip** ignores leading online tracks. **Match disc and track numbers** uses positions instead of row order. Check the matched filename before applying.
 4. Check only the fields you want. Each choice applies across the checked files, including hidden ones. **All tags** selects or clears all 11 import fields. A dash means no value is available. Missing online information never clears a local value. **Fill empty fields only** protects populated tags.
 5. For artwork alone, leave the text fields unchecked, click **Get** and then **Embed cover**. Artwork is independent of All tags. Check the edition and image even when you are importing no text.
@@ -172,3 +172,9 @@ The audit compares embedded image bytes. Different encodings of the same picture
 An artwork journal records the planned paths and text fields. Identical before and after text is normal for a cover-only write. Files inside .groovetag-backups are untouched originals. Inspect the music files outside that directory for embedded artwork. Keep backups until you have checked the results.
 
 A failed batch reports the failing path and error and tries to save a matching .error.txt beside the journal. Active writes may still finish. Inspect each result and retain recovery files for any partial batch. If a sync mount cannot provide reliable synchronization, do the work on local copies. Never edit the same files from another device during a write. Share the error text with personal paths removed when reporting problems.
+
+## Multi-disc matching and classical tags
+
+Open the parent album in Album audit and artwork and enable Combine CD / Disc folders. Sibling CD 1, CD 02 or Disc 2 folders with matching album titles can be reviewed together. In F9 enable Match disc and track numbers and Use CD / Disc folders to infer missing disc numbers for matching. Conflicting numbers block import. Review the mapping before applying. Folder inference alone leaves tags unchanged.
+
+Use F5 → Classical for composer, conductor, work, movement, movement number, movement total and soloist. The five new fields use named MP3 text frames and Vorbis comments on FLAC. Older 77-field journals still restore their original fields.

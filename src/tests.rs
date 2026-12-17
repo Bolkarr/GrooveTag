@@ -567,6 +567,14 @@ fn filtered_header_and_disc_mapping() -> Result<()> {
     assert_eq!(app.plan()?[0].tags[1], "Keep");
     app.songs[0].tags[6].clear();
     assert!(app.plan().is_err());
+    app.mapping.folder_disc = true;
+    let mut song = app.songs[0].clone();
+    song.path = "Set/CD 01/song.flac".into();
+    assert_eq!(app.mapping.index(&song, 0, &app.tracks, 0)?, 1);
+    song.path = "Set/Disc 2/song.flac".into();
+    assert_eq!(app.mapping.index(&song, 0, &app.tracks, 0)?, 0);
+    song.tags[6] = "1".into();
+    assert!(app.mapping.index(&song, 0, &app.tracks, 0).is_err());
     app.check_list(&app.rows(), false);
     assert!(app.songs.iter().all(|s| !s.selected));
     Ok(())

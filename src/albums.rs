@@ -188,15 +188,31 @@ impl Album {
 }
 #[cfg(test)]
 fn scan(files: Vec<Song>) -> Vec<Album> {
-    audit_files(files, |_| true)
+    audit_files(files, false, |_| true)
 }
-fn audit_files(files: Vec<Song>, progress: impl Fn(usize) -> bool) -> Vec<Album> {
+fn audit_files(files: Vec<Song>, combine: bool, progress: impl Fn(usize) -> bool) -> Vec<Album> {
     let mut groups = BTreeMap::new();
     for (i, s) in files.into_iter().enumerate() {
         if !progress(i) {
             return vec![];
         }
-        let dir = s.path.parent().unwrap_or(Path::new("")).to_owned();
+        let mut dir = s.path.parent().unwrap_or(Path::new("")).to_owned();
+        let inferred = if combine {
+            matching::disc_folder(&s.path)
+        } else {
+            None
+        };
+        if inferred.is_some() {
+            dir.pop();
+        }
+        let mut row = inspect(s.clone());
+        if let Some(d) = inferred {
+            if s.tags[6].trim().is_empty() {
+                row.disc = d;
+            } else if row.disc != d {
+                row.issues.push("Disc tag disagrees with folder".into());
+            }
+        }
         let title = s.tags[2].trim().to_owned();
         groups
             .entry((dir.clone(), title.to_lowercase()))
@@ -207,7 +223,7 @@ fn audit_files(files: Vec<Song>, progress: impl Fn(usize) -> bool) -> Vec<Album>
                 warnings: vec![],
             })
             .rows
-            .push(inspect(s));
+            .push(row);
     }
     groups
         .into_values()
@@ -219,6 +235,7 @@ fn audit_files(files: Vec<Song>, progress: impl Fn(usize) -> bool) -> Vec<Album>
 }
 #[derive(Default)]
 pub struct Panel {
+    combine: bool,
     pub open: bool,
     pub preview: bool,
     pub filter: Option<HashSet<PathBuf>>,
@@ -244,10 +261,15 @@ impl Panel {
             Err(e) => self.status = e.to_string(),
         }
     }
-    pub fn start(&mut self, files: &[Song]) {
+    pub fn start(&mut self, files: &[Song], root: &Path) {
+        let combine = self.combine
+            && !files
+                .iter()
+                .any(|s| s.path.parent() == Some(root) && matching::disc_folder(&s.path).is_some());
         let (tx, rx) = channel();
         *self = Self {
             open: true,
+            combine,
             pending: Some(rx),
             filter: self.filter.take(),
             ..Default::default()
@@ -255,7 +277,7 @@ impl Panel {
         let files = files.to_vec();
         let progress = std::sync::Arc::downgrade(&self.progress);
         std::thread::spawn(move || {
-            let _ = tx.send(audit_files(files, |i| {
+            let _ = tx.send(audit_files(files, combine, |i| {
                 progress.upgrade().is_some_and(|counter| {
                     counter.store(i, std::sync::atomic::Ordering::Relaxed);
                     true
@@ -320,6 +342,12 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Close").clicked() {
                     p.open = false;
+                }
+                if ui
+                    .checkbox(&mut p.combine, "Combine CD / Disc folders")
+                    .changed()
+                {
+                    p.start(&self.songs, &self.root);
                 }
                 if p.pending.is_some() {
                     ui.spinner();
@@ -641,10 +669,26 @@ mod tests {
         read(&file)
     }
     #[test]
+    fn combine_only_disc_siblings() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut songs = vec![];
+        for name in ["CD 1", "Disc 02", "Bonus"] {
+            let dir = root.path().join(name);
+            fs::create_dir(&dir)?;
+            songs.push(fixture(&dir)?);
+        }
+        assert_eq!(scan(songs.clone()).len(), 3);
+        let grouped = audit_files(songs, true, |_| true);
+        assert_eq!(grouped.len(), 2);
+        assert_eq!(grouped[0].rows[1].disc, 2);
+        assert!(grouped[0].rows[1].song.tags[6].is_empty());
+        Ok(())
+    }
+    #[test]
     fn audit_window_and_cancel() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let song = fixture(dir.path())?;
-        assert!(audit_files(vec![song.clone()], |_| false).is_empty());
+        assert!(audit_files(vec![song.clone()], false, |_| false).is_empty());
         let ctx = eg::Context::default();
         let mut app = App::default();
         app.albums.open = true;

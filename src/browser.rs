@@ -1256,7 +1256,7 @@ impl App {
                     ui.close_menu();
                 }
                 if ui.button("Album audit and artwork…").clicked() {
-                    self.albums.start(&self.songs);
+                    self.albums.start(&self.songs, &self.root);
                     ui.close_menu();
                 }
                 if ui.button("ReplayGain…").clicked() {

@@ -2,6 +2,12 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [1.6.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.6.0-rc.1) — Multi-disc matching and classical tags
+
+Open the parent album in Album audit and artwork and enable Combine CD / Disc folders. Sibling CD 1, CD 02 or Disc 2 folders with matching album titles can be reviewed together. In F9 enable Match disc and track numbers and Use CD / Disc folders to infer missing disc numbers for matching. Conflicting numbers block import. Review the mapping before applying. Folder inference alone leaves tags unchanged.
+
+Use F5 → Classical for composer, conductor, work, movement, movement number, movement total and soloist. The five new fields use named MP3 text frames and Vorbis comments on FLAC. Older 77-field journals still restore their original fields.
+
 ## [1.5.0-rc.2](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.5.0-rc.2) — Safer batch recovery
 
 GrooveTag now estimates staging and rollback space for simultaneous writes on each filesystem. F9 and To files check the journal and every saved file and backup for changes before removing any originals. Stopping retains recovery data even if all workers finish. Uninterrupted, verified batches still clean up their own temporary backups.
