@@ -41,8 +41,10 @@ pub struct Job {
     pub dest: PathBuf,
     pub tags: Fields,
 }
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Undo {
+    #[serde(default)]
+    modified: Option<std::time::SystemTime>,
     #[serde(default)]
     sidecar: Option<integrity::Hash>,
     backup_stamp: [u64; 4],
@@ -415,18 +417,30 @@ pub fn validate(root: &Path, jobs: &[Job]) -> Result<()> {
     );
     Ok(())
 }
+#[cfg(test)]
 pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
-    apply_progress(root, j, cover, |_| {})
+    apply_inner(root, j, cover, None, false, None, |_| {})
 }
 pub fn apply_progress(
     root: &Path,
     j: &Job,
     cover: Option<&[u8]>,
+    preserve: bool,
+    pending: Option<&crate::recovery::Pending>,
     step: impl Fn(u8),
 ) -> Result<Undo> {
-    apply_inner(root, j, cover, None, step)
+    apply_inner(root, j, cover, None, preserve, pending, step)
 }
+#[cfg(test)]
 pub fn embed_timed(root: &Path, song: &Song, cues: &[(i64, String)]) -> Result<Undo> {
+    save_timing(root, song, cues, false)
+}
+pub fn save_timing(
+    root: &Path,
+    song: &Song,
+    cues: &[(i64, String)],
+    preserve: bool,
+) -> Result<Undo> {
     ensure!(
         mp3(&song.path) && !cues.is_empty(),
         "Choose an MP3 and load timed lyrics first"
@@ -453,20 +467,38 @@ pub fn embed_timed(root: &Path, song: &Song, cues: &[(i64, String)]) -> Result<U
     };
     validate(root, std::slice::from_ref(&job))?;
     preflight(root, std::slice::from_ref(&job), None)?;
-    crate::archive::journal(root, std::slice::from_ref(&job), true)?;
-    apply_inner(root, &job, None, Some(&content), |_| {})
+    let journal = crate::archive::journal(root, std::slice::from_ref(&job), true)?;
+    let pending = crate::recovery::Pending::begin(&journal)?;
+    let undo = apply_inner(
+        root,
+        &job,
+        None,
+        Some(&content),
+        preserve,
+        Some(&pending),
+        |_| {},
+    )?;
+    pending.finish()?;
+    Ok(undo)
 }
 fn apply_inner(
     root: &Path,
     j: &Job,
     cover: Option<&[u8]>,
     timed: Option<&[(u32, String)]>,
+    preserve: bool,
+    pending: Option<&crate::recovery::Pending>,
     step: impl Fn(u8),
 ) -> Result<Undo> {
     step(1);
     preflight(root, std::slice::from_ref(j), cover)?;
     validate(root, std::slice::from_ref(j))?;
     let src = &j.song.path;
+    let modified = if preserve {
+        Some(src.metadata()?.modified()?)
+    } else {
+        None
+    };
     let dir = root.join(".groovetag-backups");
     if !dir.exists() {
         fs::create_dir(&dir)?
@@ -487,6 +519,9 @@ fn apply_inner(
         ensure!(fresh.tags==j.song.tags && fresh.art==j.song.art && fresh.secs==j.song.secs && fresh.bitrate==j.song.bitrate,"Cached information differs from the verified backup. Disable metadata caching and refresh.");
     }
     let backup_stamp = stamp(&backup)?;
+    if let Some(log) = pending {
+        log.record(src, &backup)?;
+    }
     step(2);
     let parent = j.dest.parent().unwrap();
     fs::create_dir_all(parent)?;
@@ -606,9 +641,12 @@ fn apply_inner(
         }
     }
     step(3);
+    if let Some(time) = modified {
+        preserve_time(&stage, time)?;
+    }
     let verified = integrity::synced(&stage)?;
     if timed.is_some() || j.target.is_some() || j.tags != j.song.tags || cover.is_some() {
-        integrity::verify_audio(&backup, &stage)
+        integrity::verify_edit(&backup, &stage, Some(j))
             .with_context(|| format!("Audio check failed for {}", src.display()))?;
     } else {
         ensure!(original == verified, "Rename copy mismatch");
@@ -629,6 +667,7 @@ fn apply_inner(
         None
     };
     Ok(Undo {
+        modified,
         sidecar,
         original: src.clone(),
         dest: j.dest.clone(),
@@ -637,6 +676,14 @@ fn apply_inner(
         backup,
         version: stamp(&j.dest)?,
     })
+}
+fn preserve_time(path: &Path, time: std::time::SystemTime) -> Result<()> {
+    fs::File::open(path)?.set_modified(time)?;
+    ensure!(
+        path.metadata()?.modified()? == time,
+        "Storage cannot preserve original modification time"
+    );
+    Ok(())
 }
 impl Undo {
     pub fn check_cleanup(&self, dir: &Path) -> Result<()> {
@@ -676,6 +723,9 @@ impl Undo {
         let tmp = tempfile::tempdir_in(self.original.parent().unwrap())?;
         let path = tmp.path().join("restore");
         fs::copy(&self.backup, &path)?;
+        if let Some(time) = self.modified {
+            preserve_time(&path, time)?;
+        }
         let hash = integrity::synced(&path)?;
         ensure!(
             self.original_hash.is_none_or(|expected| expected == hash),

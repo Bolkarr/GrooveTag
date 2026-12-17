@@ -2,7 +2,7 @@
 
 The main goal is to make a large archive safe to maintain while keeping familiar file lists, keyboard shortcuts and previews. This is a review of published features and the supplied Tag&Rename screenshots. It does not benchmark competing programs or cover every product.
 
-## Status in 1.9 RC 1
+## Status in 2.0 RC 1
 
 | Workflow | Available | Opportunity |
 |---|---|---|

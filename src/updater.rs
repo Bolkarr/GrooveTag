@@ -154,11 +154,22 @@ fn check_version(path: &Path, current: Version) -> Result<Option<(Version, [u8; 
         curl()
             .args(["--max-filesize", "268435456", "-o"])
             .arg(file.path())
-            .arg(url)
+            .arg(&url)
             .status()?
             .success(),
         "Update download failed"
     );
+    let bundle = tempfile::NamedTempFile::new()?;
+    ensure!(
+        curl()
+            .args(["--max-filesize", "1048576", "-o"])
+            .arg(bundle.path())
+            .arg(format!("{url}.sigstore.json"))
+            .status()?
+            .success(),
+        "Missing update signature • current version kept"
+    );
+    verify_signature(file.path(), bundle.path(), &version)?;
     install(path, file, hash, original)?;
     let installed = digest(path)?;
     ensure!(
@@ -525,5 +536,66 @@ fn rollback_lifecycle() -> Result<()> {
     assert!(last.exists());
     prune(&image, &v, true)?;
     assert!(!last.exists() && user.exists() && image.exists() && other.exists());
+    Ok(())
+}
+
+const VERIFIER_HASH: &str = "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe";
+fn trusted_tool(path: &Path) -> Result<bool> {
+    let meta = path.symlink_metadata()?;
+    Ok(meta.is_file()
+        && meta.nlink() == 1
+        && meta.len() == 147611357
+        && digest(path)?
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+            == VERIFIER_HASH)
+}
+fn verifier() -> Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    let cache = library::cache::location().context("No user cache for signature verification")?;
+    let dir = cache.parent().unwrap();
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
+    let m = dir.symlink_metadata()?;
+    ensure!(
+        m.is_dir() && m.mode() & 0o077 == 0,
+        "Signature verification needs a private cache directory"
+    );
+    let path = dir.join("cosign-3.1.7");
+    if !path.try_exists()? {
+        let tmp = tempfile::NamedTempFile::new_in(dir)?;
+        ensure!(curl().args(["--max-time","600","--max-filesize","147611357","-o"]).arg(tmp.path()).arg("https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64").status()?.success()&&trusted_tool(tmp.path())?,"Unable to authenticate signature verifier");
+        tmp.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o700))?;
+        tmp.persist_noclobber(&path)?;
+    }
+    ensure!(
+        trusted_tool(&path)?,
+        "Untrusted signature verifier. Clear the cached cosign-3.1.7 binary."
+    );
+    Ok(path)
+}
+fn verify_signature(file: &Path, bundle: &Path, version: &Version) -> Result<()> {
+    let identity = format!(
+        "https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v{version}"
+    );
+    let result = Command::new(verifier()?)
+        .args(["verify-blob", "--bundle"])
+        .arg(bundle)
+        .args([
+            "--certificate-identity",
+            &identity,
+            "--certificate-oidc-issuer",
+            "https://token.actions.githubusercontent.com",
+        ])
+        .arg(file)
+        .output()?;
+    ensure!(
+        result.status.success(),
+        "Release signature verification failed • current version kept"
+    );
     Ok(())
 }

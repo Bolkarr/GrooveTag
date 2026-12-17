@@ -2,7 +2,7 @@
 
 Checked items are available in a public prerelease. Open items are proposed work. See [release history](CHANGELOG.md) and [milestone goals](ROADMAP.md).
 
-## Available through 1.9 RC 1
+## Available through 2.0 RC 1
 
 - [x] Browse recursive folders, select branches, filter files and resize columns.
 - [x] Edit checked tags, import and rename by mask, embed artwork and inspect legacy ID3.
@@ -25,7 +25,14 @@ Checked items are available in a public prerelease. Open items are proposed work
 - [ ] Measure startup, idle CPU, scrolling and memory on representative desktops.
 - [ ] Compare scan worker settings on slow storage and large mixed libraries.
 
-See the [2.0–2.5 plan](ROADMAP.md#planned-releases) for the next engineering priorities.
+## 2.0 integrity
+
+- [x] Verify packet and sample hashes together and cross-check changed core MP3 and FLAC fields.
+- [x] Add interrupted save review, optional rollback, time preservation and backup retention.
+- [x] Require tagged workflow signatures for subsequent AppImage updates.
+- [ ] Extend independent checks to additional fields and containers. Test power loss on removable and mounted storage.
+
+See the [2.1–2.5 plan](ROADMAP.md#planned-releases) for the next engineering priorities.
 
 ## Stable release checks
 

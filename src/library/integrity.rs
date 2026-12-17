@@ -56,7 +56,11 @@ fn checked_hash(output: &str) -> Result<String> {
     );
     Ok(hash.to_owned())
 }
+#[cfg(test)]
 fn audio(p: &Path) -> Result<Audio> {
+    audio_checked(p, None)
+}
+fn audio_checked(p: &Path, job: Option<&Job>) -> Result<Audio> {
     const STREAM_FIELDS: &str =
         "stream=codec_name,sample_rate,channels,channel_layout,bits_per_sample,bits_per_raw_sample";
     let properties = run(
@@ -65,7 +69,7 @@ fn audio(p: &Path) -> Result<Audio> {
             "-select_streams",
             "a",
             "-show_entries",
-            STREAM_FIELDS,
+            &format!("{STREAM_FIELDS}:format_tags=artist,title,album,ARTIST,TITLE,ALBUM"),
             "-of",
             "json",
         ],
@@ -75,6 +79,27 @@ fn audio(p: &Path) -> Result<Audio> {
     // Side data such as ReplayGain has different output layouts across FFprobe versions.
     // Compare the selected audio properties in stream order, independently of side data.
     let json: serde_json::Value = serde_json::from_str(&properties)?;
+    if let Some(job) = job {
+        if mp3(p)
+            || p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("flac"))
+        {
+            for (i, key) in ["artist", "title", "album"].iter().enumerate() {
+                if job.song.tags[i] == job.tags[i] {
+                    continue;
+                }
+                let found = json["format"]["tags"]
+                    .as_object()
+                    .and_then(|tags| tags.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)))
+                    .and_then(|(_, v)| v.as_str())
+                    .unwrap_or("");
+                ensure!(
+                    found == job.tags[i],
+                    "Independent FFprobe {key} verification failed"
+                );
+            }
+        }
+    }
     let audio_streams = json["streams"]
         .as_array()
         .context("Missing audio streams")?;
@@ -92,49 +117,62 @@ fn audio(p: &Path) -> Result<Audio> {
     }
     let properties = serde_json::to_string(&values)?;
     ensure!(count > 0, "No audio stream");
-    // One muxer per process. Two streamhash outputs on pipe:1 can truncate
-    // or interleave each other. Preserve stream order and the role of each hash.
+    // Demux once per stream. Each hash has its own destination, never a shared pipe.
     let mut streams = Vec::with_capacity(2 * count);
+    let dir = tempfile::tempdir()?;
     for i in 0..count {
-        for codec in ["copy", "pcm_f64le"] {
-            let output = run(
-                "ffmpeg",
-                &[
-                    "-nostdin",
-                    "-xerror",
-                    "-err_detect",
-                    "explode",
-                    "-threads",
-                    "1",
-                ],
-                p,
-                &[
-                    "-map",
-                    &format!("0:a:{i}"),
-                    "-c:a",
-                    codec,
-                    "-f",
-                    "hash",
-                    "-hash",
-                    "sha256",
-                    "pipe:1",
-                ],
-            )
-            .with_context(|| format!("Stream {i} • {codec} verification"))?;
-            streams.push(
-                checked_hash(&output)
-                    .with_context(|| format!("Stream {i} • {codec} verification"))?,
-            );
-        }
+        let decoded = dir.path().join(format!("pcm-{i}.sha256"));
+        let map = format!("0:a:{i}");
+        let packets = run(
+            "ffmpeg",
+            &[
+                "-nostdin",
+                "-xerror",
+                "-err_detect",
+                "explode",
+                "-threads",
+                "1",
+            ],
+            p,
+            &[
+                "-map",
+                &map,
+                "-c:a",
+                "copy",
+                "-f",
+                "hash",
+                "-hash",
+                "sha256",
+                "pipe:1",
+                "-map",
+                &map,
+                "-c:a",
+                "pcm_f64le",
+                "-threads",
+                "1",
+                "-f",
+                "hash",
+                "-hash",
+                "sha256",
+                decoded.to_str().context("Invalid temp path")?,
+            ],
+        )
+        .with_context(|| format!("Stream {i} verification"))?;
+        streams.push(checked_hash(&packets)?);
+        streams.push(checked_hash(&fs::read_to_string(decoded)?)?);
     }
     Ok(Audio {
         properties,
         streams,
     })
 }
+#[cfg(test)]
 pub fn verify_audio(original: &Path, edited: &Path) -> Result<()> {
+    verify_edit(original, edited, None)
+}
+pub fn verify_edit(original: &Path, edited: &Path, job: Option<&Job>) -> Result<()> {
     ensure!(
-        audio(original)? == audio(edited)?,
+        audio_checked(original, None)? == audio_checked(edited, job)?,
         "Audio integrity mismatch • Original retained"
     );
     Ok(())

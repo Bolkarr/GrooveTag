@@ -1,4 +1,4 @@
-# GrooveTag 1.9 RC reference
+# GrooveTag 2.0 RC reference
 
 [User guide](GUIDE.md) · [Build instructions](README.md#running) · [Release history](CHANGELOG.md)
 
@@ -50,7 +50,7 @@ Drag the blue title bars to position Tag Editor, Mask Editor, Preview and Undo i
 
 1. GrooveTag copies the original to a unique backup and checks the complete file against the source using SHA-256.
 2. It edits a separate copy, reopens the saved tags and checks the expected fields and front cover.
-3. FFprobe compares audio properties. FFmpeg reads every audio stream from the backup and staged copy. GrooveTag compares SHA-256 hashes of both encoded packets and fully decoded 64-bit PCM samples. Artwork is excluded from the audio hashes. Unreadable or mismatched audio blocks replacement.
+3. For MP3 and FLAC, FFprobe also reads back changed artist, title and album values independently. FFprobe compares audio properties. FFmpeg reads every audio stream from the backup and staged copy. GrooveTag compares SHA-256 hashes of both encoded packets and fully decoded 64-bit PCM samples. Artwork is excluded from the audio hashes. Unreadable or mismatched audio blocks replacement.
 4. On Linux, in-place edits prefer atomic file exchange. When exchange is unsupported, GrooveTag verifies an extra rollback copy before attempting a replacing rename. Allow space for that additional copy. The original stays available until a fresh read of the installed file matches the verified copy's whole-file SHA-256. A failed check triggers rollback. Filename-only moves and Undo verify whole-file bytes. These operations require compatible local filesystems.
 
 5. Stopping prevents further jobs. Active workers may finish. See [recovery](GUIDE.md#recovery) for the difference between manual saves and automatic cleanup.
@@ -59,7 +59,7 @@ Audio checks take time, particularly on long tracks. They detect differences and
 
 ## Archive safety and limits
 
-Each modified file is copied into its own unique directory under .groovetag-backups in the open folder with its relative path preserved. Keep a separate backup. Allow enough space for all originals and a staging copy. For manual recovery, move the edited file aside and copy its backup back to the original path. A failure stops new work. Active writes can finish. Earlier changes remain. Avoid concurrent writes and use trusted folders on a local filesystem with hard links. Ownership, permissions, timestamps, tag revisions and format-specific fields can change. Multiple values show the first value and editing replaces that field. Linked files and hidden subdirectories are skipped. Recursive scans run in the background. Folder tree expansion, reading a focused cover and direct single-track saves can still block the window. For large archives work album by album.
+Each modified file is copied into its own unique directory under .groovetag-backups in the open folder with its relative path preserved. Keep a separate backup. Allow enough space for all originals and a staging copy. For manual recovery, move the edited file aside and copy its backup back to the original path. A failure stops new work. Active writes can finish. Earlier changes remain unless optional rollback succeeds. Avoid concurrent writes and use trusted folders on a local filesystem with hard links. Ownership, permissions, timestamps, tag revisions and format-specific fields can change. Multiple values show the first value and editing replaces that field. Linked files and hidden subdirectories are skipped. Recursive scans run in the background. Folder tree expansion, reading a focused cover and direct single-track saves can still block the window. For large archives work album by album.
 
 See the [format test matrix](#format-test-matrix) for tested containers and exclusions.
 
@@ -104,7 +104,7 @@ Run the playlist test with TEST_FFPLAY=1 and SDL_AUDIODRIVER=dummy to exercise a
 
 Once a baseline exists, use a terminal, cron or a systemd timer to run the command below. Pick a new report filename for each run.
 
-    ./GrooveTag-1.9.0-rc.1-x86_64.AppImage --verify-archive "$HOME/Music" > "verification-$(date +%s).csv"
+    ./GrooveTag-2.0.0-rc.1-x86_64.AppImage --verify-archive "$HOME/Music" > "verification-$(date +%s).csv"
 
 An optional final argument selects another baseline path, absolute or relative to the library root. This mode runs without a desktop, network checks or automatic updates. It never writes a baseline. It outputs a CSV to standard output and does not enable fuzzy matching. No timer is installed by GrooveTag.
 
@@ -118,7 +118,7 @@ A baseline records the root path, UTC Unix timestamp, relative paths, whole-file
 
 ## Native packages
 
-The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-1.9.0-rc.1-x86_64.deb or sudo dnf install ./GrooveTag-1.9.0-rc.1-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
+The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-2.0.0-rc.1-x86_64.deb or sudo dnf install ./GrooveTag-2.0.0-rc.1-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
 
 The native package smoke test uses isolated package roots without dependency resolution. Clean desktop distribution testing and Flatpak remain open. The new free-space check estimates backups, temporary files and growth before a batch and again before each write. Other processes, quotas, filesystem overhead and unusually large metadata can still exhaust storage. The estimate does not reserve space.
 

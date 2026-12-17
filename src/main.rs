@@ -11,6 +11,7 @@ mod matching;
 mod media;
 mod protection;
 mod recognition;
+mod recovery;
 mod updater;
 mod watch;
 mod web;
@@ -326,11 +327,16 @@ impl App {
         let flag = stop.clone();
 
         let journal_stamp = stamp(&journal)?;
+        let pending = recovery::Pending::begin(&journal)?;
+        let rollback = self.browser.prefs.rollback;
+        let preserve = self.browser.prefs.preserve_time;
+        let cleanup = cleanup && !self.browser.prefs.retain;
         let journal_path = journal.clone();
         std::thread::Builder::new()
             .name("verified-writes".into())
             .spawn(move || {
                 use std::sync::atomic::{AtomicUsize, Ordering};
+                let completed = std::sync::Mutex::new(Vec::new());
                 let next = AtomicUsize::new(0);
                 std::thread::scope(|scope| {
                     for _ in 0..count {
@@ -340,11 +346,23 @@ impl App {
                             }
                             let i = next.fetch_add(1, Ordering::Relaxed);
                             let Some(j) = jobs.get(i) else { break };
-                            let result = apply_progress(&root, j, cover.as_deref(), |stage| {
-                                let _ = send.send(WriteEvent::Step(i, stage));
-                            });
+                            let result = apply_progress(
+                                &root,
+                                j,
+                                cover.as_deref(),
+                                preserve,
+                                Some(&pending),
+                                |stage| {
+                                    let _ = send.send(WriteEvent::Step(i, stage));
+                                },
+                            );
                             let event = match result {
-                                Ok(u) => WriteEvent::Saved(i, u),
+                                Ok(u) => {
+                                    if rollback {
+                                        completed.lock().unwrap().push((i, u.clone()));
+                                    }
+                                    WriteEvent::Saved(i, u)
+                                }
                                 Err(e) => {
                                     flag.store(true, Ordering::Release);
                                     let mut msg = format!("{} • {e:#}", j.song.path.display());
@@ -359,11 +377,25 @@ impl App {
                                 }
                             };
                             if send.send(event).is_err() {
+                                flag.store(true, Ordering::Release);
                                 break;
                             }
                         });
                     }
                 });
+                if flag.load(Ordering::Acquire) {
+                    for (i, u) in completed.into_inner().unwrap().into_iter().rev() {
+                        let _ = send.send(match u.restore() {
+                            Ok(()) => WriteEvent::Restored(i),
+                            Err(e) => WriteEvent::Problem(format!(
+                                "Could not restore {} • {e:#}",
+                                u.destination().display()
+                            )),
+                        });
+                    }
+                } else if let Err(e) = pending.finish() {
+                    let _ = send.send(WriteEvent::Problem(format!("Recovery marker • {e:#}")));
+                }
                 let _ = send.send(WriteEvent::Done);
             })?;
         self.writing = Some(Batch {
@@ -395,6 +427,11 @@ impl App {
                     self.progress[i].1 = 6;
                     b.errors.push(msg);
                 }
+                Ok(WriteEvent::Restored(i)) => {
+                    self.progress[i].1 = 7;
+                    b.completed -= 1;
+                }
+                Ok(WriteEvent::Problem(msg)) => b.errors.push(msg),
                 Ok(WriteEvent::Done) => break,
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 Err(_) => {
@@ -405,6 +442,16 @@ impl App {
         }
         let mut b = self.writing.take().unwrap();
         let mut status = format!("{} of {} verified", b.completed, b.total);
+        let restored: std::collections::HashSet<_> = self
+            .progress
+            .iter()
+            .filter(|r| r.1 == 7)
+            .map(|r| r.0.as_path())
+            .collect();
+        if !restored.is_empty() {
+            status.push_str(&format!(" • {} restored", restored.len()));
+            b.saved.retain(|u| !restored.contains(u.destination()));
+        }
         self.recheck = self
             .songs
             .iter()
@@ -470,6 +517,7 @@ impl App {
                             4 => "Installing",
                             5 => "Verified",
                             6 => "Failed",
+                            7 => "Restored",
                             _ => "Stopped",
                         };
                         ui.add(
@@ -1312,6 +1360,8 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
 }
 
 enum WriteEvent {
+    Restored(usize),
+    Problem(String),
     Step(usize, u8),
     Saved(usize, Undo),
     Failed(usize, String),

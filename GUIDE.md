@@ -1,4 +1,4 @@
-## GrooveTag 1.9 release candidate
+## GrooveTag 2.0 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
 
@@ -45,7 +45,7 @@ Check the files you want to update, then press F9. The search window centers on 
 
 Scroll below the tags to compare both images, dimensions and sizes. On the main window choose **To files** under the folder cover to review embedding in checked tracks. **To folder** under file art defaults to Cover.jpg. Use a new JPG or PNG name to avoid overwriting an image.
 
-F9 and To files use up to four workers based on CPU availability. Stop prevents new jobs and allows active jobs to finish. Stopping retains recovery files even when the final worker finishes. Before cleanup, GrooveTag checks the journal, backups and installed files for changes. A fully verified, uninterrupted batch removes its own temporary originals and journal, so Undo cannot restore that batch. Other recovery data stays in place. After refresh the checked tracks and focused image reflect the saved files.
+F9 and To files use up to four workers based on CPU availability. Stop prevents new jobs and allows active jobs to finish. Stopping retains recovery files even when the final worker finishes. Before cleanup, GrooveTag checks the journal, backups and installed files for changes. By default a fully verified, uninterrupted batch removes its own temporary originals and journal, so Undo cannot restore that batch. Other recovery data stays in place. After refresh the checked tracks and focused image reflect the saved files.
 
 For lyrics, open F5 and choose Lyrics. Check artist and title before searching. Export timed lyrics to an LRC file for karaoke. Sidecar exports are separate from tag undo.
 
@@ -91,7 +91,18 @@ Use MP3 320 kbps for a fixed rate or V0 for high-quality variable bitrate. V2, 2
 
 FFprobe checks the actual codec. FLAC, ALAC, APE and selected integer PCM sources are eligible. Mixed selections skip unsupported files. A lossless container cannot reveal whether its audio was previously compressed with a lossy codec. FFmpeg must include libmp3lame for MP3. Cancel allows active verifications to finish and keeps earlier completed outputs.
 
+## Interrupted saves
+
+Under Options, enable **Roll back batch on error or Stop** to try restoring completed jobs in reverse completion order after active workers finish. A late stop can arrive after the rollback decision. A crash or external change can leave a partially updated album. **Preserve file modification times** keeps the original modification time on edited music files. **Keep originals for F9 and To files (Undo)** uses extra disk space. All three options start off.
+
+Open the same library root and choose **Interrupted save • Review backups**. Select a pending journal and choose **View backups** to compare original and backup paths. A recorded backup does not prove installation finished. Check files before restoring. Confirm **Mark reviewed** only after resolving the interruption. This clears the marker and keeps the backups. Storage must support directory sync.
+
 ## Automatic updates
+
+From 2.0, the updater requires GitHub’s asset digest and a Sigstore bundle for the exact tag. The first update downloads a pinned Cosign executable into the private cache. If verification fails the existing application stays installed. To verify a manual download with Cosign, download the adjacent signature bundle and run
+
+    cosign verify-blob --bundle GrooveTag-2.0.0-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.0.0-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.0.0-rc.1-x86_64.AppImage
+
 
 Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
 

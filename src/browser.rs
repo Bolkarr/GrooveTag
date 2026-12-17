@@ -35,6 +35,9 @@ const TAG: [usize; 16] = [0, 0, 2, 1, 3, 4, 5, 0, 0, 0, 6, 7, 8, 9, 0, 0];
 #[derive(Deserialize, Serialize)]
 #[serde(default)]
 pub struct Prefs {
+    pub rollback: bool,
+    pub preserve_time: bool,
+    pub retain: bool,
     cache_enabled: bool,
     scan_workers: usize,
     art_mb: usize,
@@ -64,6 +67,9 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            rollback: false,
+            preserve_time: false,
+            retain: false,
             cache_enabled: true,
             scan_workers: convert::cpu_count().min(4),
             art_mb: 24,
@@ -138,7 +144,7 @@ struct Worker {
     stop: Arc<AtomicBool>,
     found: Arc<AtomicUsize>,
     skipped: Arc<AtomicUsize>,
-    result: Receiver<Result<(Vec<Song>, usize, usize)>>,
+    result: Receiver<Result<(Vec<Song>, usize, usize, bool)>>,
     root: PathBuf,
 }
 impl Drop for Worker {
@@ -148,6 +154,7 @@ impl Drop for Worker {
 }
 #[derive(Default)]
 pub struct Browser {
+    pub recovery_notice: bool,
     projection: Option<Arc<(Vec<usize>, Vec<TreeRow>)>>,
     clearing: Option<Receiver<Result<()>>>,
     thumbnails: std::collections::VecDeque<(PathBuf, [u64; 4], TextureHandle)>,
@@ -315,7 +322,7 @@ impl App {
                         .cmp(&b.path.parent())
                         .then_with(|| a.path.cmp(&b.path))
                 });
-                (songs, skipped, hits)
+                (songs, skipped, hits, recovery::pending(&root))
             });
             let _ = tx.send(result);
         });
@@ -359,7 +366,7 @@ impl App {
         };
         let w = self.browser.worker.take().unwrap();
         match reply {
-            Ok((songs, skipped, hits)) => {
+            Ok((songs, skipped, hits, pending)) => {
                 let last = if self.browser.after_write {
                     Some(self.status.clone())
                 } else {
@@ -367,6 +374,7 @@ impl App {
                 };
                 let previous = self.browser.focus.clone();
                 self.install(w.root.clone(), songs, skipped);
+                self.browser.recovery_notice = pending;
                 if hits > 0 {
                     self.status.push_str(&format!(" • {hits} cached"));
                 }
@@ -643,6 +651,10 @@ impl App {
         }
         ui.separator();
 
+        if self.browser.recovery_notice && ui.button("Interrupted save • Review backups").clicked()
+        {
+            self.open_recovery();
+        }
         ui.label(&self.status);
     }
 }
@@ -1413,6 +1425,12 @@ impl App {
                     })
                 }
                 ui.checkbox(&mut p.compact, "Compact rows");
+                ui.separator();
+                ui.strong("File safety");
+                ui.checkbox(&mut p.rollback,"Roll back batch on error or Stop").on_hover_text("All files in the batch, including renames. Recovery stops for externally changed files.");
+                ui.checkbox(&mut p.preserve_time,"Preserve file modification times");
+                ui.checkbox(&mut p.retain,"Keep originals for F9 and To files (Undo)");
+
                 ui.separator();
                 ui.checkbox(&mut p.cache_enabled, "Cache metadata on disk")
                     .on_hover_text(

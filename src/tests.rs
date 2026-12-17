@@ -886,3 +886,55 @@ fn timed_mp3_preserves_plain_and_undo() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn rollback_preserves_original_and_recovery_map() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut app = super::App {
+        root: tmp.path().into(),
+        tab: 1,
+        ..Default::default()
+    };
+    let good = tmp.path().join("first.flac");
+    assert!(Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=1"])
+        .arg(&good)
+        .status()?
+        .success());
+    let bytes = std::fs::read(&good)?;
+    let bad = tmp.path().join("damaged.flac");
+    let mut damaged = bytes.clone();
+    let i = damaged.len() - 50;
+    damaged[i] ^= 0x1;
+    std::fs::write(&bad, &damaged)?;
+    let last = tmp.path().join("last.flac");
+    std::fs::copy(&good, &last)?;
+    for path in [&good, &bad, &last] {
+        app.songs.push(read(path)?);
+    }
+    app.check_list(&app.rows(), true);
+    app.enabled[0] = true;
+    app.edits[0] = "New artist".into();
+    app.jobs = app.plan()?;
+    app.browser.prefs.rollback = true;
+    app.browser.prefs.preserve_time = true;
+    let time = good.metadata()?.modified()?;
+    app.save()?;
+    wait_scan(&mut app);
+    assert!(app.undo.is_empty(), "{}", app.status);
+    assert_eq!(good.metadata()?.modified()?, time);
+    assert_eq!(std::fs::read(&good)?, bytes);
+    assert_eq!(std::fs::read(&bad)?, damaged);
+    assert!(super::recovery::pending(tmp.path()));
+    assert!(app.browser.recovery_notice);
+    let entry = tmp
+        .path()
+        .join(".groovetag-backups")
+        .read_dir()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|x| x == "journal"))
+        .unwrap();
+    assert!(super::recovery::report(&entry)?.contains("first.flac"));
+    Ok(())
+}

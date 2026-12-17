@@ -2,6 +2,14 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [2.0.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.0.0-rc.1) — Verified saves and recovery
+
+GrooveTag 2.0 RC 1 adds optional batch rollback, modification time preservation and Undo retention for F9 and To files. Reopen the affected folder to review interrupted saves. Rollback is best effort and skips externally changed files. Keep independent backups.
+
+FFmpeg now checks encoded packets and decoded audio in one pass per stream. FFprobe independently checks changed artist, title and album values on MP3 and FLAC. The generated eleven-track FLAC cover test took 3.94 s versus 5.00 s in 1.9 on one Linux workspace.
+
+Each Linux package has a Sigstore bundle. The 2.0 AppImage updater verifies the exact tagged release workflow and downloads a pinned Cosign helper once (about 148 MB). Older updaters use their existing checksum checks for this upgrade.
+
 ## [1.9.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.9.0-rc.1) — Faster library browsing and filtering
 
 GrooveTag now caches metadata in a local SQLite database. Opening a folder still checks the directory tree and file attributes. New or changed tracks are read in parallel. Folder layouts, normalized search text and recently viewed artwork are reused in memory. Archive verification, conversion checks and audio comparisons still read real files. When writing from a cached listing, GrooveTag compares the cached fields with the verified backup before editing.

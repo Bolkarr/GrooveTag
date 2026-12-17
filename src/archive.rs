@@ -11,6 +11,7 @@ pub struct Archive {
     filter: String,
     notice: String,
     history: Vec<PathBuf>,
+    pending: std::collections::HashSet<PathBuf>,
     confirm: bool,
 }
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -177,6 +178,17 @@ fn audit(rows: &[&Song]) -> String {
     result
 }
 impl App {
+    pub fn open_recovery(&mut self) {
+        let mut a = Archive {
+            open: true,
+            ..Default::default()
+        };
+        a.notice = match self.archive_action(&mut a, "History") {
+            Err(e) => e.to_string(),
+            Ok(()) => "Select a pending journal and choose View backups.".into(),
+        };
+        self.archive = a;
+    }
     fn archive_action(&mut self, a: &mut Archive, cmd: &str) -> Result<()> {
         let p = self.root.join(&a.path);
         let rows: Vec<_> = self.songs.iter().filter(|s| s.selected).collect();
@@ -188,6 +200,7 @@ impl App {
             }
             "History" => {
                 a.history.clear();
+                a.pending.clear();
                 let dir = self.root.join(".groovetag-backups");
                 ensure!(dir.symlink_metadata()?.is_dir(), "Invalid folder");
                 for e in dir.read_dir()? {
@@ -195,6 +208,9 @@ impl App {
                     if e.file_type()?.is_file()
                         && e.path().extension().is_some_and(|x| x == "journal")
                     {
+                        if e.path().with_extension("pending").exists() {
+                            a.pending.insert(e.path());
+                        }
                         a.history.push(e.path());
                     }
                 }
@@ -202,7 +218,30 @@ impl App {
                 a.history.reverse();
                 return Ok(());
             }
+            "View backups" => {
+                ensure!(a.history.contains(&p), "Select a pending journal");
+                a.report = recovery::report(&p)?;
+                return Ok(());
+            }
+            "Mark reviewed" => {
+                ensure!(
+                    a.confirm
+                        && a.history.contains(&p)
+                        && p.parent() == Some(self.root.join(".groovetag-backups").as_path())
+                        && p.parent().unwrap().symlink_metadata()?.is_dir(),
+                    "Select a pending journal and confirm removal of its marker"
+                );
+                fs::remove_file(p.with_extension("pending"))?;
+                a.pending.remove(&p);
+                self.browser.recovery_notice = recovery::pending(&self.root);
+                a.confirm = false;
+                return Ok(());
+            }
             "Remove journal" => {
+                ensure!(
+                    !p.with_extension("pending").try_exists()?,
+                    "Review recovery files first"
+                );
                 ensure!(
                     a.confirm
                         && a.history.contains(&p)
@@ -353,6 +392,16 @@ impl App {
                     }
                 }
             });
+            if !a.pending.is_empty() {
+                ui.horizontal(|ui| {
+                    for x in ["View backups", "Mark reviewed"] {
+                        if ui.button(x).clicked() {
+                            cmd = x;
+                        }
+                    }
+                    ui.label("Mark reviewed clears only the interruption marker.");
+                });
+            }
             ui.label("One per line • trim, spaces, lower, upper, title, find=>replace or re:pattern=>replace");
             ui.add(
                 TextEdit::multiline(&mut a.rules)
@@ -376,7 +425,15 @@ impl App {
             });
             ScrollArea::vertical().max_height(145.).show(ui, |ui| {
                 for p in &a.history {
-                    let name = p.file_name().unwrap().to_string_lossy();
+                    let name = format!(
+                        "{}{}",
+                        if a.pending.contains(p) {
+                            "Pending • "
+                        } else {
+                            ""
+                        },
+                        p.file_name().unwrap().to_string_lossy()
+                    );
                     if name.contains(&a.filter)
                         && ui
                             .selectable_label(a.path == p.to_string_lossy(), name)

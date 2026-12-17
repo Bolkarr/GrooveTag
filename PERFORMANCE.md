@@ -1,4 +1,12 @@
-# GrooveTag 1.9 performance checks
+# GrooveTag performance checks
+
+## 2.0 verification and scan results
+
+The isolated cover_only_album_batch_and_selected_fields test took 5.00 s on 1.9 and 3.94 s on 2.0, about 21% less elapsed time in one pair of runs including fixture setup. A single-stream edit now uses four verification processes instead of six. Packet and PCM hashes use separate outputs.
+
+The same library benchmark took 3.79 s on first open, 0.421 and 0.464 s on reopens, 0.425 s after adding a track and 12–21 ms per search. Cached scans were slightly slower in this run. All expected cache hits were present. Repeat on the target filesystem before drawing conclusions.
+
+## Earlier comparisons
 
 The desktop benchmark opens 100 folders containing 100 small FLAC files each. The generated tracks share a 20 ms tone, title, artist and album. Folder scans use the browser worker, file discovery, sorting and installation of the results. They exclude fixture creation, process startup and painting. The filter test repeats those 10,000 loaded rows ten times in memory. It measures matching and collecting indices. Rendering is separate.
 

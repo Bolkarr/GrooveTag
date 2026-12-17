@@ -137,7 +137,12 @@ impl App {
                                 .iter_mut()
                                 .find(|s| s.selected && s.path == *path)
                                 .context("Select this track")?;
-                            let undo = embed_timed(&self.root, song, self.editor.lookup.timed())?;
+                            let undo = save_timing(
+                                &self.root,
+                                song,
+                                self.editor.lookup.timed(),
+                                self.browser.prefs.preserve_time,
+                            )?;
                             self.undo = vec![undo];
                             *song = read(path)?;
                             song.selected = true;
@@ -231,8 +236,17 @@ impl App {
         if changed {
             let jobs = self.plan()?;
             preflight(&self.root, &jobs, self.cover.as_deref())?;
-            crate::archive::journal(&self.root, &jobs, self.cover.is_some())?;
-            let undo = apply(&self.root, &jobs[0], self.cover.as_deref())?;
+            let journal = crate::archive::journal(&self.root, &jobs, self.cover.is_some())?;
+            let pending = recovery::Pending::begin(&journal)?;
+            let undo = apply_progress(
+                &self.root,
+                &jobs[0],
+                self.cover.as_deref(),
+                self.browser.prefs.preserve_time,
+                Some(&pending),
+                |_| {},
+            )?;
+            pending.finish()?;
             self.undo = vec![undo];
             let mut saved = read(path)?;
             saved.selected = true;
