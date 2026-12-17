@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GrooveTag
+Comment=Edit music tags and rename audio files in batches
+Exec=groovetag %f
+Icon=groovetag
+Categories=AudioVideo;Audio;
+Terminal=false

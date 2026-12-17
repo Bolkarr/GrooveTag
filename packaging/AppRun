@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+base=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+export LD_LIBRARY_PATH="$base/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export GROOVETAG_IMAGE="${APPIMAGE:-}"
+exec "$base/usr/bin/groovetag" "$@"

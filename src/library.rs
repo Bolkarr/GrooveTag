@@ -1,3 +1,5 @@
+pub(crate) mod integrity;
+mod space;
 use anyhow::{bail, ensure, Context, Result};
 use lofty::tag::TagType;
 use lofty::{
@@ -7,6 +9,7 @@ use lofty::{
     tag::Tag,
 };
 use regex::Regex;
+pub use space::preflight;
 use std::{
     collections::HashSet,
     fs,
@@ -16,51 +19,32 @@ use std::{
 };
 use ItemKey::*;
 
-pub const LABEL: [&str; 12] = [
-    "Artist",
-    "Title",
-    "Album",
-    "Year",
-    "Genre",
-    "Track",
-    "Disc",
-    "Album artist",
-    "Composer",
-    "Comment",
-    "Lyrics",
-    "BPM",
-];
-const KEYS: [ItemKey; 12] = [
-    TrackArtist,
-    TrackTitle,
-    AlbumTitle,
-    RecordingDate,
-    Genre,
-    TrackNumber,
-    DiscNumber,
-    AlbumArtist,
-    Composer,
-    Comment,
-    Lyrics,
-    Bpm,
-];
-pub type Fields = [String; 12];
+mod metadata;
+pub use metadata::*;
 #[derive(Clone, Debug)]
 pub struct Song {
     pub path: PathBuf,
     pub tags: Fields,
     pub selected: bool,
     pub art: bool,
+    pub bytes: u64,
     pub bitrate: u32,
     pub secs: u64,
     version: [u64; 4],
 }
 pub struct Job {
+    pub target: Option<id3::Version>,
     pub song: Song,
     pub dest: PathBuf,
     pub tags: Fields,
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Undo {
+    #[serde(default)]
+    sidecar: Option<integrity::Hash>,
+    backup_stamp: [u64; 4],
+    #[serde(default)]
+    original_hash: Option<integrity::Hash>,
     original: PathBuf,
     backup: PathBuf,
     dest: PathBuf,
@@ -102,61 +86,70 @@ pub fn read(p: &Path) -> Result<Song> {
     let version = stamp(p)?;
     let f = lofty::read_from_path(p)?;
     let tag = f.primary_tag().or_else(|| f.first_tag());
-    let tags = std::array::from_fn(|i| {
-        tag.and_then(|t| t.get_string(KEYS[i]))
-            .unwrap_or("")
-            .to_string()
-    });
+    let tags = read_fields(p, tag)?;
     Ok(Song {
         path: p.into(),
         tags,
         selected: false,
         art: tag.and_then(front).is_some() || tag.and_then(ape_art).is_some(),
+        bytes: version[1],
         bitrate: f.properties().audio_bitrate().unwrap_or_default(),
         secs: f.properties().duration().as_secs(),
         version,
     })
+}
+pub fn music_path(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .as_str(),
+        "mp3"
+            | "flac"
+            | "ogg"
+            | "oga"
+            | "opus"
+            | "spx"
+            | "m4a"
+            | "mp4"
+            | "m4b"
+            | "wav"
+            | "aif"
+            | "aiff"
+            | "aac"
+            | "wv"
+            | "ape"
+            | "mpc"
+            | "mp+"
+    )
 }
 pub fn scan(
     root: &Path,
     recursive: bool,
     songs: &mut Vec<Song>,
     skipped: &mut usize,
+    progress: &impl Fn(usize, usize) -> bool,
 ) -> Result<()> {
     for entry in root.read_dir()? {
-        let e = entry?;
+        if !progress(songs.len(), *skipped) {
+            anyhow::bail!("Scan cancelled")
+        }
+        let Ok(e) = entry else {
+            *skipped += 1;
+            continue;
+        };
         let path = e.path();
-        let kind = e.file_type()?;
+        let Ok(kind) = e.file_type() else {
+            *skipped += 1;
+            continue;
+        };
         if kind.is_dir() && recursive && !e.file_name().to_string_lossy().starts_with('.') {
-            if scan(&path, true, songs, skipped).is_err() {
+            if scan(&path, true, songs, skipped, progress).is_err() {
+                ensure!(progress(songs.len(), *skipped), "Scan cancelled");
                 *skipped += 1
             }
-        } else if kind.is_file()
-            && matches!(
-                path.extension()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_ascii_lowercase()
-                    .as_str(),
-                "mp3"
-                    | "flac"
-                    | "ogg"
-                    | "oga"
-                    | "opus"
-                    | "spx"
-                    | "m4a"
-                    | "mp4"
-                    | "m4b"
-                    | "wav"
-                    | "aif"
-                    | "aiff"
-                    | "aac"
-                    | "wv"
-                    | "ape"
-                    | "mpc"
-                    | "mp+"
-            )
-        {
+        } else if kind.is_file() && music_path(&path) {
             match read(&path) {
                 Ok(s) => songs.push(s),
                 Err(_) => *skipped += 1,
@@ -174,7 +167,7 @@ pub fn mask(
     index: usize,
 ) -> Result<PathBuf> {
     let pattern = pattern.replace('\\', "/");
-    let re = Regex::new(r"%(?:aa|[0-9#bt])|\{[^}]+\}")?;
+    let re = Regex::new(r"%(?:aa|co|cp|[0-9#btdf]|[A-Za-z]+)|\{[^}]+\}")?;
     let mut keys = vec![];
     let mut output = String::new();
     let mut last = 0;
@@ -186,7 +179,16 @@ pub fn mask(
             output += literal
         }
         last = token.end();
-        let key = match token.as_str() {
+        let token_text = token.as_str().trim_matches(['{', '}']);
+        let (name, fallback) = token_text
+            .split_once('|')
+            .map_or((token_text, None), |(n, v)| (n, Some(v)));
+        ensure!(
+            !import || fallback.is_none(),
+            "Fallbacks are for renaming only"
+        );
+        let key = match name {
+            "%f" => 108,
             "%1" => 0,
             "%2" => 1,
             "%3" => 2,
@@ -197,17 +199,24 @@ pub fn mask(
             "%aa" => 7,
             "%9" => 9,
             "%b" => 11,
-            "%0" => 14,
-            "%t" => 15,
-            "%7" => 12,
-            "%8" => 13,
+            "%0" => 104,
+            "%t" => 105,
+            "%co" => 12,
+            "%cp" => 8,
+            "%d" if import => 107,
+            "%d" => bail!("%d is for importing filenames"),
+            "%7" => 106,
+            "%8" => 103,
             s => LABEL
                 .iter()
-                .position(|name| name.to_lowercase().replace(' ', "") == s.trim_matches(['{', '}']))
-                .context("Unknown field")?,
+                .position(|name| name.to_lowercase().replace(' ', "") == s)
+                .with_context(|| format!("Unknown mask field {}", token.as_str()))?,
         };
         if import {
-            ensure!(key >= 12 || !keys.contains(&key), "Repeated import field");
+            ensure!(
+                key >= LABEL.len() || !keys.contains(&key),
+                "Repeated import field"
+            );
             output += if key == 5 || key == 6 {
                 r"([0-9]+)"
             } else {
@@ -215,23 +224,27 @@ pub fn mask(
             };
         } else {
             let value = match key {
-                14 => song.bitrate.to_string(),
-                15 => format!("{}-{:02}", song.secs / 60, song.secs % 60),
-                12 => song
+                108 => song
+                    .path
+                    .extension()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                i if i < LABEL.len() && fields[i].is_empty() => fallback
+                    .with_context(|| format!("Missing {}", LABEL[i]))?
+                    .to_owned(),
+                104 => song.bitrate.to_string(),
+                105 => format!("{}-{:02}", song.secs / 60, song.secs % 60),
+                106 => song
                     .path
                     .file_stem()
                     .unwrap()
                     .to_string_lossy()
                     .into_owned(),
-                13 => format!("{index:02}"),
+                103 => format!("{index:02}"),
                 5 | 6 => format!("{:0>2}", fields[key].split('/').next().unwrap_or("")),
                 _ => fields[key].clone(),
             };
-            ensure!(
-                key >= 12 || !fields[key].is_empty(),
-                "Missing {}",
-                LABEL[key]
-            );
             output += &value.replace(['/', '\\', '\n', '\r'], "_");
         }
         keys.push(key);
@@ -245,7 +258,7 @@ pub fn mask(
         let regex = Regex::new(&format!("(?:^|/){output}$"))?;
         let groups = regex.captures(&path).context("Path does not match mask")?;
         for (n, key) in keys.into_iter().enumerate() {
-            if key < 12 {
+            if key < LABEL.len() {
                 fields[key] = groups[n + 1].to_owned()
             }
         }
@@ -266,10 +279,77 @@ pub fn mask(
     }
 }
 
+pub fn lrc_move(j: &Job) -> Result<Option<(PathBuf, PathBuf)>> {
+    if j.song.path == j.dest {
+        return Ok(None);
+    }
+    let from = j.song.path.with_extension("lrc");
+    let to = j.dest.with_extension("lrc");
+    if from == to {
+        return Ok(None);
+    }
+    ensure!(
+        !to.try_exists()?,
+        "Lyrics already exist at {}",
+        to.display()
+    );
+    if !from.try_exists()? {
+        return Ok(None);
+    }
+    stamp(&from)?;
+    for file in from.parent().context("Missing lyrics folder")?.read_dir()? {
+        let p = file?.path();
+        ensure!(
+            p == j.song.path || !music_path(&p) || p.file_stem() != from.file_stem(),
+            "Multiple tracks share {}",
+            from.display()
+        );
+    }
+    Ok(Some((from, to)))
+}
+fn with_lrc(
+    from: &Path,
+    to: &Path,
+    expected: integrity::Hash,
+    install: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    stamp(from)?;
+    ensure!(
+        integrity::digest(from)? == expected,
+        "Lyrics changed since saving"
+    );
+    renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE)
+        .context("Could not move timed lyrics")?;
+    if let Err(e) = (|| {
+        ensure!(
+            integrity::digest(to)? == expected,
+            "Lyrics checksum mismatch"
+        );
+        install()
+    })() {
+        renameat_with(CWD, to, CWD, from, RenameFlags::NOREPLACE).with_context(|| {
+            format!(
+                "Could not roll back lyrics. Recover {} manually. {e}",
+                to.display()
+            )
+        })?;
+        return Err(e);
+    }
+    Ok(())
+}
 pub fn validate(root: &Path, jobs: &[Job]) -> Result<()> {
     let mut seen = HashSet::new();
     ensure!(!jobs.is_empty(), "Select files and make a change first");
+    let mut timed = HashSet::new();
+    let mut stems = std::collections::HashMap::new();
     for job in jobs {
+        *stems
+            .entry(job.dest.with_extension("lrc"))
+            .or_insert(0usize) += 1;
+        if let Some((_, dest)) = lrc_move(job)? {
+            ensure!(timed.insert(dest), "Duplicate lyrics destination");
+        }
         let d = &job.dest;
         ensure!(
             stamp(&job.song.path)? == job.song.version,
@@ -289,9 +369,23 @@ pub fn validate(root: &Path, jobs: &[Job]) -> Result<()> {
             }
         }
     }
+    ensure!(
+        timed.iter().all(|p| stems.get(p) == Some(&1)),
+        "Multiple output tracks would share timed lyrics"
+    );
     Ok(())
 }
 pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
+    apply_progress(root, j, cover, |_| {})
+}
+pub fn apply_progress(
+    root: &Path,
+    j: &Job,
+    cover: Option<&[u8]>,
+    step: impl Fn(u8),
+) -> Result<Undo> {
+    step(1);
+    preflight(root, std::slice::from_ref(j), cover)?;
     validate(root, std::slice::from_ref(j))?;
     let src = &j.song.path;
     let dir = root.join(".groovetag-backups");
@@ -304,64 +398,100 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
         .join(src.strip_prefix(root)?);
     fs::create_dir_all(backup.parent().unwrap())?;
     fs::copy(src, &backup)?;
+    let original = integrity::synced(&backup)?;
+    ensure!(
+        integrity::digest(src)? == original,
+        "Backup verification failed"
+    );
+    let backup_stamp = stamp(&backup)?;
+    step(2);
     let parent = j.dest.parent().unwrap();
     fs::create_dir_all(parent)?;
     let tmp = tempfile::tempdir_in(parent)?;
     let stage = tmp.path().join(j.dest.file_name().unwrap());
     fs::copy(&backup, &stage)?;
-    if j.tags != j.song.tags || cover.is_some() {
+    if j.target.is_some() || j.tags != j.song.tags || cover.is_some() {
         let f = lofty::read_from_path(&stage)?;
         let kind = f.primary_tag_type();
-        let mut tag = f
-            .primary_tag()
-            .cloned()
-            .or_else(|| f.first_tag().cloned())
-            .unwrap_or_else(|| Tag::new(kind));
-        if tag.tag_type() != kind {
-            tag.re_map(kind);
-        }
-        for (i, key) in KEYS.iter().enumerate() {
-            if j.tags[i] == j.song.tags[i] {
-                continue;
-            }
-            tag.remove_key(*key);
-            if !j.tags[i].is_empty() {
-                ensure!(
-                    tag.insert_text(*key, j.tags[i].clone()),
-                    "Unsupported field: {}",
-                    LABEL[i]
-                )
-            }
-        }
-        if let Some(bytes) = cover {
-            let mp4 = kind == TagType::Mp4Ilst;
-            if mp4 {
-                if bytes.is_empty() && !tag.pictures().is_empty() {
-                    tag.remove_picture(0);
-                }
-            } else {
-                tag.remove_picture_type(PictureType::CoverFront);
-            }
-            if !bytes.is_empty() {
-                let mut picture = Picture::from_reader(&mut Cursor::new(bytes))?;
-                picture.set_pic_type(PictureType::CoverFront);
-                if mp4 {
-                    tag.set_picture(0, picture)
-                } else {
-                    tag.push_picture(picture)
-                }
-            }
-        }
-        if kind == TagType::Ape {
-            let mut native = ApeTag::from(tag);
-            if cover == Some(&[]) {
-                native.remove(FRONT)
-            }
-            native.save_to_path(&stage, WriteOptions::default())?;
+        if mp3(&stage) {
+            write_mp3(&stage, j, cover)?;
         } else {
-            tag.save_to_path(&stage, WriteOptions::default())?;
+            let mut tag = f
+                .primary_tag()
+                .cloned()
+                .or_else(|| f.first_tag().cloned())
+                .unwrap_or_else(|| Tag::new(kind));
+            if tag.tag_type() != kind {
+                tag.re_map(kind);
+            }
+            for i in 0..LABEL.len() {
+                if j.tags[i] == j.song.tags[i] {
+                    continue;
+                }
+                if kind == TagType::VorbisComments {
+                    continue;
+                }
+                let key =
+                    field_key(i).with_context(|| format!("Unsupported field: {}", LABEL[i]))?;
+                tag.remove_key(key);
+                if IDS[i] == "TSSE" {
+                    tag.remove_key(EncoderSoftware);
+                }
+                if !j.tags[i].is_empty() {
+                    ensure!(
+                        tag.insert_text(key, j.tags[i].clone()),
+                        "Unsupported field: {}",
+                        LABEL[i]
+                    )
+                }
+            }
+            if let Some(bytes) = cover {
+                let mp4 = kind == TagType::Mp4Ilst;
+                if mp4 {
+                    if bytes.is_empty() && !tag.pictures().is_empty() {
+                        tag.remove_picture(0);
+                    }
+                } else {
+                    tag.remove_picture_type(PictureType::CoverFront);
+                }
+                if !bytes.is_empty() {
+                    let mut picture = Picture::from_reader(&mut Cursor::new(bytes))?;
+                    picture.set_pic_type(PictureType::CoverFront);
+                    if mp4 {
+                        tag.set_picture(0, picture)
+                    } else {
+                        tag.push_picture(picture)
+                    }
+                }
+            }
+            if kind == TagType::VorbisComments {
+                write_vorbis(&stage, j, tag)?;
+            } else if kind == TagType::Ape {
+                let mut native = ApeTag::from(tag);
+                if cover == Some(&[]) {
+                    native.remove(FRONT)
+                }
+                native.save_to_path(&stage, WriteOptions::default())?;
+            } else {
+                tag.save_to_path(&stage, WriteOptions::default())?;
+            }
         }
         let saved = read(&stage)?;
+        if let Some(v) = j.target {
+            ensure!(
+                id3::Tag::read_from_path(&stage)?.version() == v,
+                "ID3 version mismatch"
+            );
+        }
+        if cover.is_none() {
+            ensure!(saved.art == j.song.art, "Unexpected artwork change");
+            if saved.art {
+                ensure!(
+                    artwork(&backup)? == artwork(&stage)?,
+                    "Embedded cover changed unexpectedly"
+                );
+            }
+        }
         for i in 0..LABEL.len() {
             if saved.tags[i] != j.tags[i] {
                 if [5, 6].contains(&i)
@@ -392,36 +522,96 @@ pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
             );
         }
     }
-    validate(root, std::slice::from_ref(j))?;
-    if src == &j.dest {
-        fs::rename(stage, src)?
+    step(3);
+    let verified = integrity::synced(&stage)?;
+    if j.target.is_some() || j.tags != j.song.tags || cover.is_some() {
+        integrity::verify_audio(&backup, &stage)
+            .with_context(|| format!("Audio check failed for {}", src.display()))?;
     } else {
-        fs::hard_link(&stage, &j.dest)?;
-        fs::remove_file(stage)?;
-        fs::remove_file(src)?;
+        ensure!(original == verified, "Rename copy mismatch");
     }
+    ensure!(
+        stamp(&backup)? == backup_stamp,
+        "Backup changed during verification"
+    );
+    validate(root, std::slice::from_ref(j))?;
+    step(4);
+    let install = || integrity::install(&stage, src, &j.dest, verified);
+    let sidecar = if let Some((from, to)) = lrc_move(j)? {
+        let hash = integrity::digest(&from)?;
+        with_lrc(&from, &to, hash, install)?;
+        Some(hash)
+    } else {
+        install()?;
+        None
+    };
     Ok(Undo {
+        sidecar,
         original: src.clone(),
         dest: j.dest.clone(),
+        backup_stamp,
+        original_hash: Some(original),
         backup,
         version: stamp(&j.dest)?,
     })
 }
 impl Undo {
+    pub fn discard_verified(&self, dir: &Path) -> Result<()> {
+        ensure!(
+            self.backup.starts_with(dir)
+                && stamp(&self.backup)? == self.backup_stamp
+                && stamp(&self.dest)? == self.version,
+            "File changed since verification"
+        );
+        fs::remove_file(&self.backup)?;
+        for parent in self.backup.ancestors().skip(1) {
+            if parent == dir || fs::remove_dir(parent).is_err() {
+                break;
+            }
+        }
+        Ok(())
+    }
+    pub fn destination(&self) -> &Path {
+        &self.dest
+    }
+    pub fn origin(&self) -> &Path {
+        &self.original
+    }
     pub fn restore(&self) -> Result<()> {
         ensure!(
             stamp(&self.dest)? == self.version,
             "Output changed since saving"
         );
+        ensure!(
+            stamp(&self.backup)? == self.backup_stamp,
+            "Original backup changed since saving"
+        );
         let tmp = tempfile::tempdir_in(self.original.parent().unwrap())?;
         let path = tmp.path().join("restore");
         fs::copy(&self.backup, &path)?;
-        if self.dest == self.original {
-            fs::rename(path, &self.original)?
+        let hash = integrity::synced(&path)?;
+        ensure!(
+            self.original_hash.is_none_or(|expected| expected == hash),
+            "Original backup checksum mismatch"
+        );
+        ensure!(
+            hash == integrity::digest(&self.backup)?,
+            "Restore copy mismatch"
+        );
+        ensure!(
+            stamp(&self.dest)? == self.version && stamp(&self.backup)? == self.backup_stamp,
+            "Files changed during restore"
+        );
+        let install = || integrity::install(&path, &self.dest, &self.original, hash);
+        if let Some(expected) = self.sidecar {
+            with_lrc(
+                &self.dest.with_extension("lrc"),
+                &self.original.with_extension("lrc"),
+                expected,
+                install,
+            )
         } else {
-            fs::hard_link(path, &self.original)?;
-            fs::remove_file(&self.dest)?
+            install()
         }
-        Ok(())
     }
 }

@@ -12,6 +12,11 @@ pub struct Album {
     pub cover: String,
     pub genre: String,
     pub info: String,
+    pub label: String,
+    pub catalog: String,
+    pub copyright: String,
+    pub count: Option<u64>,
+    pub link: String,
 }
 #[derive(Clone, Debug)]
 pub struct Track {
@@ -19,6 +24,7 @@ pub struct Track {
     pub artist: String,
     pub disc: String,
     pub number: String,
+    pub seconds: Option<u64>,
 }
 pub enum Reply {
     Albums(Vec<Album>),
@@ -26,7 +32,7 @@ pub enum Reply {
     Art(Vec<u8>),
 }
 
-fn fetch(url: &str, query: Option<&str>) -> Result<Vec<u8>> {
+pub(crate) fn fetch(url: &str, query: Option<&str>) -> Result<Vec<u8>> {
     if url.contains("musicbrainz.org") {
         thread::sleep(Duration::from_millis(1100));
     }
@@ -41,7 +47,11 @@ fn fetch(url: &str, query: Option<&str>) -> Result<Vec<u8>> {
         "--max-filesize",
         "12000000",
         "-A",
-        "GrooveTag/0.2 (Linux music library editor)",
+        concat!(
+            "GrooveTag/",
+            env!("CARGO_PKG_VERSION"),
+            " (https://github.com/Bolkarr/GrooveTag)"
+        ),
     ]);
     if url.contains("musicbrainz.org") {
         cmd.args(["--retry", "2", "--retry-delay", "2"]);
@@ -78,19 +88,26 @@ fn credit(v: &Value) -> String {
 fn year(v: &Value) -> String {
     text(v).chars().take(4).collect()
 }
+#[cfg(test)]
 pub fn search(q: &str, apple: bool) -> Result<Reply> {
+    search_page(q, apple, 0)
+}
+pub fn search_page(q: &str, apple: bool, offset: usize) -> Result<Reply> {
     let data = if apple {
         fetch(
-            "https://itunes.apple.com/search?entity=album&limit=12",
+            &format!("https://itunes.apple.com/search?entity=album&limit=12&offset={offset}"),
             Some(&format!("term={q}")),
         )?
     } else {
         fetch(
-            "https://musicbrainz.org/ws/2/release/?fmt=json&limit=12",
+            &format!("https://musicbrainz.org/ws/2/release/?fmt=json&limit=12&offset={offset}"),
             Some(&format!("query={q}")),
         )?
     };
-    let json: Value = serde_json::from_slice(&data)?;
+    parse_albums(&data, apple)
+}
+fn parse_albums(data: &[u8], apple: bool) -> Result<Reply> {
+    let json: Value = serde_json::from_slice(data)?;
     let mut albums = vec![];
     for a in items(&json[if apple { "results" } else { "releases" }])? {
         let album = if apple {
@@ -105,7 +122,12 @@ pub fn search(q: &str, apple: bool) -> Result<Reply> {
                     .to_string(),
                 cover: text(&a["artworkUrl100"]).replace("100x100bb", "600x600bb"),
                 genre: text(&a["primaryGenreName"]),
-                info: format!("{} tracks", a["trackCount"]),
+                count: a["trackCount"].as_u64(),
+                link: format!("https://music.apple.com/album/{}", a["collectionId"]),
+                copyright: text(&a["copyright"]),
+                label: String::new(),
+                catalog: String::new(),
+                info: text(&a["country"]),
             }
         } else {
             let id = text(&a["id"]);
@@ -119,11 +141,23 @@ pub fn search(q: &str, apple: bool) -> Result<Reply> {
                 artist: credit(a),
                 year: year(&a["date"]),
                 cover: format!("https://coverartarchive.org/release/{id}/front-500"),
+                link: format!("https://musicbrainz.org/release/{id}"),
+                catalog: text(&a["label-info"][0]["catalog-number"]),
+                label: a["label-info"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x["label"]["name"].as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                count: a["track-count"].as_u64(),
                 id,
                 info: format!(
-                    "{} • {} tracks • {}",
+                    "{} • {} • {} • {} • {}",
                     text(&a["country"]),
-                    a["track-count"],
+                    text(&a["media"][0]["format"]),
+                    text(&a["label-info"][0]["catalog-number"]),
+                    text(&a["barcode"]),
                     text(&a["disambiguation"])
                 ),
                 ..Default::default()
@@ -154,6 +188,7 @@ pub fn tracks(a: &Album) -> Result<Reply> {
                     title: text(&t["title"]),
                     artist,
                     disc: d["position"].to_string(),
+                    seconds: t["length"].as_u64().map(|ms| (ms + 500) / 1000),
                     number: t["position"].to_string(),
                 });
             }
@@ -172,6 +207,7 @@ pub fn tracks(a: &Album) -> Result<Reply> {
                     title: text(&t["trackName"]),
                     artist: text(&t["artistName"]),
                     disc: t["discNumber"].to_string(),
+                    seconds: t["trackTimeMillis"].as_u64().map(|ms| (ms + 500) / 1000),
                     number: t["trackNumber"].to_string(),
                 });
             }
@@ -189,7 +225,7 @@ pub fn art(a: &Album) -> Result<Reply> {
         .next()
         .unwrap_or("");
     ensure!(
-        host.ends_with(".mzstatic.com") || host == "coverartarchive.org",
+        host.ends_with(".mzstatic.com") || host == "coverartarchive.org" || host == "i.discogs.com",
         "No supported artwork URL"
     );
     let bytes = fetch(&a.cover, None).or_else(|e| {
