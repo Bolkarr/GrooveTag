@@ -2,7 +2,7 @@
 
 The main goal is to make a large archive safe to maintain while keeping familiar file lists, keyboard shortcuts and previews. This is a review of published features and the supplied Tag&Rename screenshots. It does not benchmark competing programs or cover every product.
 
-## Status in 2.1 RC 1
+## Status in 2.2 RC 1
 
 | Workflow | Available | Opportunity |
 |---|---|---|
@@ -11,12 +11,12 @@ The main goal is to make a large archive safe to maintain while keeping familiar
 | Archive verification | Baselines and read-only CLI reports | Benchmark large and remote archives |
 | Duplicate review | File and sample comparisons | Show playlist references before resolving duplicates |
 | Identification | Local fingerprints and optional AcoustID in F10, edition ranking in F9 | Suggest missing tracks across editions |
-| Portable copies | Queued profiles, incremental checks and relative playlists | Resume interrupted queues across restarts |
+| Portable copies | Queued profiles, incremental checks and relative playlists | Test saved queue recovery across mount changes |
 | Album audit | Artwork checks, brightness comparison, cropping and reports | Compare detailed image differences |
 | ReplayGain | MP3 and FLAC track and grouped album analysis | Review group membership before measuring |
 | Spreadsheet workflows | CSV exchange and saved cleanup rules | Preview rectangular paste and keyboard fill-down |
 | Karaoke and classical | LRC, GrooveTag SYLT, timing shifts and classical credits | Support more languages and external timing formats |
-| Disc images | Individual file workflows | Investigate gap-aware CUE splitting and rip verification |
+| Disc images | Verified single-FLAC CUE splits | Investigate pregap handling and rip verification |
 | Automation | Archive verification, rule previews, saved filters and folder watch | Rule playlists and persistent monitoring |
 
 The [roadmap](ROADMAP.md) prioritizes a subset of these opportunities. See the [checklist](TODO.md) for outstanding release tests.

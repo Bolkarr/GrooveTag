@@ -1,6 +1,6 @@
 # GrooveTag roadmap
 
-**Current public build — [2.1.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.1.0-rc.1)**
+**Current public build — [2.2.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.2.0-rc.1)**
 
 [Release history](CHANGELOG.md) · [Test checklist](TODO.md) · [Guide](GUIDE.md)
 
@@ -14,6 +14,7 @@
 | 1.9 | Incremental SQLite cache, parallel metadata reads, reusable tree and search index, thumbnail memory limit | [Measured on generated tracks](PERFORMANCE.md). Storage and desktop performance vary. |
 | 2.0 | Signed updates, pending save review, optional rollback, retained originals and modification times | Independent metadata checks cover artist, title and album in MP3 and FLAC. Test additional formats and filesystems. |
 | 2.1 | Combined catalog search, cached results, field sources, album folder review, larger covers and Help restart | Back covers export separately. Test more live catalogs and complex editions. |
+| 2.2 | Saved export queues, pause and resume, worker suggestions, estimates, track gain, artwork limits, LRC and checked CUE splits | Single-image FLAC and continuous INDEX 01 only. Save plans explicitly. |
 
 ## Next decision — stable readiness
 
@@ -30,7 +31,6 @@ These are development priorities. Each release needs regression tests before pub
 
 | Version | Scope | Acceptance checks |
 |---|---|---|
-| 2.2 — Jobs and conversion | Persistent pauseable queues, user presets, CPU and storage calibration, estimates, conversion reports, post-export gain, portable art limits, playlists, companion files and gapless CUE splitting | Resume after restart, check boundaries and reverify outputs before reuse. |
 | 2.3 — Archive analysis | Cross-format acoustic matches, spectral warnings, AccurateRip and CTDB where applicable, missing and duplicate tracks, artist normalization, quality, lyric and artwork reports, statistics | Use known rips and distinct performances. Surface uncertainty and keep deletion manual. |
 | 2.4 — Desktop workflow | Toolbar and shortcut customization, remembered geometry, spreadsheet editing and paste, drag-and-drop organization, context menus, waveform seeking, task manager, progress estimates and themes | Verify filtered paste, keyboard navigation, high DPI and window placement. |
 | 2.5 — Automation | Saved conditional action sequences, scheduled verification, CLI batch dry runs, reviewed download-folder organization, settings and metadata migration | Compare dry runs to previews. Require review before changing incoming files. |
@@ -38,7 +38,7 @@ These are development priorities. Each release needs regression tests before pub
 ## Proposed follow-up
 
 - Test real multi-disc compilations and portable player support for classical tags and Unicode synchronized lyrics.
-- Preview ReplayGain group membership before analysis and save export queues across restarts.
+- Preview ReplayGain group membership before analysis and test export recovery on slow removable storage.
 - Review folder changes selectively without losing staged edits. Keep monitoring opt-in and read-only.
 
 ## Longer-term investigations

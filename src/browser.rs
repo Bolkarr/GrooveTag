@@ -104,7 +104,7 @@ pub fn home() -> PathBuf {
         .unwrap_or_else(|| "/".into())
 }
 impl Prefs {
-    fn path() -> PathBuf {
+    pub(crate) fn path() -> PathBuf {
         std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())

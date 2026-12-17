@@ -2,7 +2,7 @@
 
 Checked items are available in a public prerelease. Open items are proposed work. See [release history](CHANGELOG.md) and [milestone goals](ROADMAP.md).
 
-## Available through 2.1 RC 1
+## Available through 2.2 RC 1
 
 - [x] Browse recursive folders, select branches, filter files and resize columns.
 - [x] Edit checked tags, import and rename by mask, embed artwork and inspect legacy ID3.
@@ -40,7 +40,14 @@ Checked items are available in a public prerelease. Open items are proposed work
 - [x] Show Restart now in Help after a verified installation.
 - [ ] Check authenticated Discogs results and multi-disc compilations across catalogs.
 
-See the [2.2–2.5 plan](ROADMAP.md#planned-releases) for the next engineering priorities.
+## 2.2 conversion
+
+- [x] Save and restore plans, recheck outputs, pause between jobs and estimate completion.
+- [x] Store portable options in profiles and verify track gain, resized artwork and matching lyrics.
+- [x] Split continuous single-file FLAC CUE albums and verify decoded ranges.
+- [ ] Test removable storage, additional companion types, multi-file sheets and pregap policies.
+
+See the [2.3–2.5 plan](ROADMAP.md#planned-releases) for the next engineering priorities.
 
 ## Stable release checks
 

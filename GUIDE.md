@@ -1,4 +1,4 @@
-## GrooveTag 2.1 release candidate
+## GrooveTag 2.2 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
 
@@ -107,7 +107,7 @@ Open the same library root and choose **Interrupted save • Review backups**. S
 
 From 2.0, the updater requires GitHub’s asset digest and a Sigstore bundle for the exact tag. The first update downloads a pinned Cosign executable into the private cache. If verification fails the existing application stays installed. To verify a manual download with Cosign, download the adjacent signature bundle and run
 
-    cosign verify-blob --bundle GrooveTag-2.1.0-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.1.0-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.1.0-rc.1-x86_64.AppImage
+    cosign verify-blob --bundle GrooveTag-2.2.0-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.2.0-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.2.0-rc.1-x86_64.AppImage
 
 
 Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
@@ -198,7 +198,15 @@ Use F5 → Classical for composer, conductor, work, movement, movement number, m
 
 ## Portable export queue, album gain and artwork
 
-In Convert, load a profile, check the preview and choose Add preview to queue. Repeat with another destination, then run the queued exports. Each entry keeps its planned files and settings. The queue runs in order using parallel workers within each entry. Conflicts or failed verification stop later entries. Completed files stay in place. Closing the window clears pending plans.
+In Convert, load a profile, check the preview and choose Add preview to queue. Repeat with another destination, then run the queued exports. Each entry keeps its planned files and settings. The queue runs in order using parallel workers within each entry. Conflicts or failed verification stop later entries. Completed files stay in place. Closing the window clears pending plans from memory.
+
+**Resume after restarting.** Use **Add preview to queue → Save queue** before starting. This replaces the one saved queue. After restarting, open Convert, choose **Restore queue**, expand entries to check paths and run the queue. Existing outputs must pass verification again. If a source changed, rebuild the queue. **Clear queue** clears the current list. **Forget saved queue** deletes only the saved plan.
+
+**Pause after active files** lets work in progress finish. Resume continues in the current session. Time remaining is based on elapsed time per verified file, including pauses. **Suggest workers** reads up to 16 MiB from the first selected source and adjusts the worker count based on throughput and available CPUs. Cache effects and slow output storage can skew this estimate. Adjust manually before starting.
+
+**Portable copies.** Choose a cover limit to downsize the embedded front without enlarging it. Track ReplayGain measures the encoded copy and writes gain and peak metadata. Disable both options for WAV. Copy matching .lrc looks for a lowercase same-stem sidecar up to 4 MiB, verifies the copy and leaves conflicting files intact. A sidecar failure can leave verified audio in place. Correct the conflict and use Recheck existing. Save verification report records paths and checksums, so review it before sharing.
+
+**Split a disc image.** Select one mono or stereo FLAC and leave the queue empty. Place a UTF-8 file with the same stem and lowercase .cue extension beside it. Use one FILE line naming the exact FLAC with WAVE type, consecutive AUDIO tracks and one INDEX 01 per track starting at 00:00:00. Choose **Split single FLAC by matching .cue**. This separate operation uses no export profile. It creates a sibling .tracks directory with numbered FLACs and basic tags. It needs temporary space for all outputs and one uncompressed track. INDEX 00, explicit gaps, fractional sample boundaries and multi-file layouts are rejected. Existing directories are never replaced.
 
 In ReplayGain choose Calculate album gain and Separate by folder, album and album artist. Numbered CD and Disc folders share their parent. Review group membership first. Cancel stops scheduling and discards results after active measurements finish.
 

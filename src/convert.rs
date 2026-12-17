@@ -1,5 +1,8 @@
+mod cue;
+mod queue;
 use super::*;
 use library::integrity::digest;
+use queue::Extras;
 use std::{
     process::{Command, Stdio},
     sync::{
@@ -240,11 +243,28 @@ fn publish(stage: &Path, dest: &Path, expected: [u8; 32]) -> Result<()> {
     }
     Ok(())
 }
+#[cfg(test)]
 fn convert(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool) -> Result<String> {
     ensure!(!dest.try_exists()?, "Destination exists");
     render(src, dest, p, stop, false)
 }
+#[cfg(test)]
 fn render(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool, reuse: bool) -> Result<String> {
+    render_with(src, dest, p, stop, reuse, Extras::default())
+}
+fn render_with(
+    src: &Path,
+    dest: &Path,
+    p: &Preset,
+    stop: &AtomicBool,
+    reuse: bool,
+    extras: Extras,
+) -> Result<String> {
+    ensure!(reuse || !dest.try_exists()?, "Destination exists");
+    ensure!(
+        p.1 != "wav" || (!extras.gain && extras.limit == 0),
+        "WAV does not support portable art or gain"
+    );
     let before = digest(src)?;
     let input = probe(src)?;
     ensure!(
@@ -277,7 +297,8 @@ fn render(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool, reuse: bool) -
             "Unsafe existing destination"
         );
         let old = digest(dest)?;
-        verify(src, dest, p, &input)?;
+        queue::adapt(src, dest, extras, false)?;
+        verify_with(src, dest, p, &input, extras)?;
         ensure!(
             digest(src)? == before && digest(dest)? == old,
             "File changed during verification"
@@ -326,8 +347,9 @@ fn render(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool, reuse: bool) -
             .collect::<String>()
     );
     ensure!(!stop.load(Ordering::Acquire), "Cancelled");
+    queue::adapt(src, &stage, extras, true)?;
     let hash = library::integrity::synced(&stage)?;
-    verify(src, &stage, p, &input)?;
+    verify_with(src, &stage, p, &input, extras)?;
     ensure!(digest(src)? == before, "Source changed");
     ensure!(!stop.load(Ordering::Acquire), "Cancelled");
     publish(&stage, dest, hash)?;
@@ -338,7 +360,11 @@ fn render(src: &Path, dest: &Path, p: &Preset, stop: &AtomicBool, reuse: bool) -
         hex(hash)
     ))
 }
+#[cfg(test)]
 fn verify(src: &Path, stage: &Path, p: &Preset, input: &Stream) -> Result<()> {
+    verify_with(src, stage, p, input, Extras::default())
+}
+fn verify_with(src: &Path, stage: &Path, p: &Preset, input: &Stream, extras: Extras) -> Result<()> {
     let mp3 = p.2 == "mp3";
     let copy_art = input.art && p.1 != "wav";
     let output = probe(stage)?;
@@ -375,7 +401,7 @@ fn verify(src: &Path, stage: &Path, p: &Preset, input: &Stream) -> Result<()> {
         );
     }
 
-    if copy_art {
+    if copy_art && extras.limit == 0 {
         ensure!(
             packets(src, None, true)? == packets(stage, None, true)?,
             "Embedded picture differs from source"
@@ -394,6 +420,8 @@ fn verify(src: &Path, stage: &Path, p: &Preset, input: &Stream) -> Result<()> {
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Profile {
+    extras: Extras,
+    workers: usize,
     location: u8,
     template: String,
     preset: String,
@@ -425,6 +453,7 @@ fn playlist(base: &Path, jobs: &[(PathBuf, PathBuf)]) -> Result<()> {
     archive::export(&path, data.as_bytes())
 }
 struct ExportPlan {
+    extras: Extras,
     base: PathBuf,
     jobs: Vec<(PathBuf, PathBuf)>,
     preset: &'static Preset,
@@ -433,6 +462,12 @@ struct ExportPlan {
 }
 #[derive(Default)]
 pub struct Converter {
+    extras: Extras,
+    pause: Arc<AtomicBool>,
+    total: usize,
+    done: usize,
+    started: Option<std::time::Instant>,
+    tuning: Option<Receiver<Result<(usize, String)>>>,
     queue: Vec<ExportPlan>,
     scope: Scope,
     workers: usize,
@@ -577,6 +612,120 @@ pub(crate) fn parallel(
     });
     done.into_inner()
 }
+impl Converter {
+    fn extra_options(&mut self, ui: &mut Ui, songs: &[Song], focus: Option<&PathBuf>) {
+        let c = self;
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut c.extras.gain, "Track ReplayGain");
+            ui.checkbox(&mut c.extras.lrc, "Copy matching .lrc");
+            ui.label("Cover limit");
+            ComboBox::from_id_salt("art_limit")
+                .selected_text(if c.extras.limit == 0 {
+                    "Original".to_string()
+                } else {
+                    format!("{} px", c.extras.limit)
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut c.extras.limit, 0, "Original");
+                    for n in [300, 500, 600, 1000, 1500] {
+                        ui.selectable_value(&mut c.extras.limit, n, format!("{n} px"));
+                    }
+                });
+            if ui
+                .add_enabled(c.tuning.is_none(), Button::new("Suggest workers"))
+                .clicked()
+            {
+                if let Some(s) = songs.iter().find(|s| c.scope.includes(s, focus)) {
+                    let path = s.path.clone();
+                    let (tx, rx) = channel();
+                    c.tuning = Some(rx);
+                    std::thread::spawn(move || {
+                        let _ = tx.send(queue::tune(&path));
+                    });
+                } else {
+                    c.report = "Select a source first".into();
+                }
+            }
+        });
+    }
+    fn queue_options(&mut self, ui: &mut Ui) {
+        let c = self;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(!c.queue.is_empty(), Button::new("Save queue"))
+                .on_hover_text(
+                    "Replace the saved queue with this preview. Saved until explicitly cleared.",
+                )
+                .clicked()
+            {
+                c.report = match queue::save(&queue::path(), &c.queue) {
+                    Ok(()) => {
+                        "Queue saved • Restore after restart to recheck finished outputs".into()
+                    }
+                    Err(e) => format!("{e:#}"),
+                };
+            }
+            if ui
+                .add_enabled(c.queue.is_empty(), Button::new("Restore queue"))
+                .clicked()
+            {
+                match queue::restore(&queue::path()) {
+                    Ok(q) => {
+                        c.queue = q;
+                        c.report =
+                            "Review destinations • Existing files will be verified again".into()
+                    }
+                    Err(e) => c.report = format!("Cannot restore • {e:#}"),
+                }
+            }
+            if ui.button("Forget saved queue").clicked() {
+                c.report = match fs::remove_file(queue::path()) {
+                    Ok(()) => "Saved queue removed • Audio untouched".into(),
+                    Err(e) => e.to_string(),
+                };
+            }
+        });
+    }
+    fn cue_button(&mut self, ui: &mut Ui, songs: &[Song], focus: Option<&PathBuf>) -> bool {
+        let c = self;
+        if c.queue.is_empty() {
+            let mut chosen = songs.iter().filter(|s| c.scope.includes(s, focus));
+            if let Some(song) = chosen.next().filter(|s| {
+                chosen.next().is_none()
+                    && s.path
+                        .extension()
+                        .is_some_and(|x| x.eq_ignore_ascii_case("flac"))
+            }) {
+                if ui
+                    .button("Split single FLAC by matching .cue")
+                    .on_hover_text("Create a new .tracks folder beside the source. Uses INDEX 01 boundaries and ignores conversion profiles.")
+                    .clicked()
+                {
+                    c.split(song.path.clone());
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    fn split(&mut self, src: PathBuf) {
+        self.total = 1;
+        self.done = 0;
+        self.started = Some(std::time::Instant::now());
+        self.pause = Arc::default();
+        self.stop = Arc::default();
+        self.report.clear();
+        let (tx, rx) = channel();
+        self.pending = Some(rx);
+        let pause = self.pause.clone();
+        let stop = self.stop.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = cue::split(&src, &stop, &pause, &tx) {
+                let _ = tx.send(format!("CUE split stopped • {e:#}"));
+            }
+        });
+    }
+}
 impl App {
     pub fn open_convert(&mut self) {
         self.converter.scope = Scope::for_app(self);
@@ -593,6 +742,22 @@ impl App {
         if !c.open {
             return;
         }
+        if let Some(rx) = &c.tuning {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            match rx.try_recv() {
+                Ok(Ok((workers, msg))) => {
+                    c.workers = workers;
+                    c.report = msg;
+                    c.tuning = None
+                }
+                Ok(Err(e)) => {
+                    c.report = e.to_string();
+                    c.tuning = None
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => c.tuning = None,
+                _ => {}
+            }
+        }
         if let Some(rx) = &c.pending {
             ctx.request_repaint_after(std::time::Duration::from_millis(160));
             if ctx.input(|i| i.viewport().close_requested()) {
@@ -601,7 +766,12 @@ impl App {
             }
             loop {
                 match rx.try_recv() {
-                    Ok(line) => c.log.push(line),
+                    Ok(line) => {
+                        if line.starts_with("Verified •") {
+                            c.done += 1;
+                        }
+                        c.log.push(line)
+                    }
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Err(_) => {
                         c.pending = None;
@@ -615,245 +785,281 @@ impl App {
         }
         let profiles = &mut self.browser.prefs.exports;
         dialog(ctx, "convert", "Convert lossless files".into(), |ui| {
-            ui.set_width(760.);
-            ui.label("FLAC, ALAC, APE or integer PCM tracks • Originals stay in place");
-            let busy = c.pending.is_some();
-            ui.add_enabled_ui(!busy, |ui| {
-                c.scope.ui(ui,&self.songs,self.browser.focus.as_ref());
-                ui.horizontal(|ui| {
-                    ui.label("Profile");
-                    ComboBox::from_id_salt("export_profiles")
-                        .selected_text("Load…")
-                        .show_ui(ui, |ui| {
-                            for (name, v) in profiles.iter() {
-                                if ui.button(name).clicked() {
-                                    if let Some(n) = PRESETS.iter().position(|p| p.0 == v.preset) {
-                                        c.format = n;
-                                        c.path = v.folder.clone();c.location=v.location;c.template=v.template.clone();
-                                        c.pattern = v.pattern.clone();
-                                        c.reuse = v.reuse;
-                                        c.playlist = v.playlist;
-                                        c.name = name.clone();
+            ScrollArea::vertical()
+                .id_salt("conversion_panel")
+                .max_height((ctx.screen_rect().height() - 110.).max(220.))
+                .show(ui, |ui| {
+                    ui.set_width(760.);
+                    ui.label("FLAC, ALAC, APE or integer PCM tracks • Originals stay in place");
+                    let busy = c.pending.is_some();
+                    ui.add_enabled_ui(!busy, |ui| {
+                        c.scope.ui(ui, &self.songs, self.browser.focus.as_ref());
+                        ui.horizontal(|ui| {
+                            ui.label("Profile");
+                            ComboBox::from_id_salt("export_profiles").selected_text("Load…").show_ui(ui, |ui| {
+                                for (name, v) in profiles.iter() {
+                                    if ui.button(name).clicked() {
+                                        if let Some(n) = PRESETS.iter().position(|p| p.0 == v.preset) {
+                                            c.format = n;
+                                            c.extras = v.extras;
+                                            if v.workers > 0 {
+                                                c.workers = v.workers.min(cpu_count());
+                                            }
+                                            c.path = v.folder.clone();
+                                            c.location = v.location;
+                                            c.template = v.template.clone();
+                                            c.pattern = v.pattern.clone();
+                                            c.reuse = v.reuse;
+                                            c.playlist = v.playlist;
+                                            c.name = name.clone();
+                                        }
+                                        ui.close_menu();
                                     }
-                                    ui.close_menu();
-                                }
-                            }
-                        });
-                    ui.add(
-                        TextEdit::singleline(&mut c.name)
-                            .hint_text("Car, phone, home…")
-                            .desired_width(160.),
-                    );
-                    let name = c.name.trim();
-                    if ui
-                        .add_enabled(
-                            !name.is_empty(),
-                            Button::new(if profiles.contains_key(name) {
-                                "Update profile"
-                            } else {
-                                "Save profile"
-                            }),
-                        )
-                        .clicked()
-                    {
-                        profiles.insert(
-                            name.into(),
-                            Profile {
-                                preset: PRESETS[c.format].0.into(),
-                                folder: c.path.clone(),location:c.location,template:c.template.clone(),
-                                pattern: c.pattern.clone(),
-                                playlist: c.playlist,
-                                reuse: c.reuse,
-                            },
-                        );
-                    }
-                    if ui
-                        .add_enabled(profiles.contains_key(name), Button::new("Remove profile"))
-                        .clicked()
-                    {
-                        profiles.remove(name);
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Path mask");
-                    ui.add(
-                        TextEdit::singleline(&mut c.pattern)
-                            .hint_text("Blank keeps paths • %1/%3/%6 - %2")
-                            .desired_width(330.),
-                    );
-                    ui.checkbox(&mut c.reuse, "Recheck existing");
-                    ui.checkbox(&mut c.playlist, "M3U8 playlist");
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Output format");
-                    ComboBox::from_id_salt("preset")
-                        .selected_text(PRESETS[c.format].0)
-                        .show_ui(ui, |ui| {
-                            for (i, p) in PRESETS.iter().enumerate() {
-                                ui.selectable_value(&mut c.format, i, p.0);
-                            }
-                        });
-                });
-                ui.horizontal(|ui| {
-                    let mut same=c.location==1;
-                    if ui.checkbox(&mut same,"Save beside originals").changed(){c.location=if same{1}else{0};}
-                    ui.radio_value(&mut c.location,2,"New sibling folder");
-                    ui.radio_value(&mut c.location,0,"Custom path");
-                    ui.label("Parallel files");
-                    ui.add(DragValue::new(&mut c.workers).range(1..=cpu_count()));
-                    ui.label(format!("of {} CPUs",cpu_count()));
-                });
-                if c.location==2{ui.horizontal(|ui|{ui.label("Folder name");ui.text_edit_singleline(&mut c.template);ui.label("{folder} and {format}");});}
-                else if c.location==0{ui.horizontal(|ui|{ui.label("Output folder");ui.add(TextEdit::singleline(&mut c.path).desired_width(570.));});}
-                else{ui.label("Original names and subfolders retained. Same-extension conversions are blocked.");}
-            });
-            let preset = &PRESETS[c.format];
-            ui.label(if preset.1=="mp3"{"Lossy • Mono or stereo, 44.1 or 48 kHz. Compatible tags and first embedded image copied."}else{"Decoded samples must match exactly. Tags depend on format. WAV omits artwork."});
-            ui.label("Existing files are never overwritten. Recheck verifies audio, main tags and cover before reuse.");
-            ui.label(if preset.2 == "mp3" {
-                "Required verification • Full decode and second MP3 encode for comparison"
-            } else {
-                "Required verification • Exact decoded audio comparison"
-            });
-            if !busy && c.log.is_empty() {
-                let mut start = false;
-                if !c.queue.is_empty() {
-                    ui.horizontal(|ui| {
-                        start = ui
-                            .button(format!("Run {} queued exports", c.queue.len()))
-                            .clicked();
-                        if ui.button("Clear queue").clicked() {
-                            c.queue.clear();
-                            start = false;
-                        }
-                    });
-                    ScrollArea::vertical()
-                        .id_salt("queued")
-                        .max_height(65.)
-                        .show(ui, |ui| {
-                            for e in &c.queue {
-                                ui.label(format!(
-                                    "{} • {} tracks → {}",
-                                    e.preset.0,
-                                    e.jobs.len(),
-                                    e.base.display()
-                                ));
-                            }
-                        });
-                }
-                match destination(&self.root, c.location, &c.template, c.format, &c.path).and_then(
-                    |base| {
-                        let jobs = scoped_layout(
-                            &self.root,
-                            &self.songs,
-                            base.to_str().context("Output path requires UTF-8")?,
-                            preset,
-                            if c.location == 1 { "" } else { &c.pattern },
-                            c.reuse,
-                            c.scope,
-                            self.browser.focus.as_ref(),
-                        )?;
-                        Ok((base, jobs))
-                    },
-                ) {
-                    Ok((base, jobs)) => {
-                        ScrollArea::vertical()
-                            .id_salt("destinations")
-                            .max_height(125.)
-                            .show(ui, |ui| {
-                                for (a, b) in &jobs {
-                                    ui.label(format!(
-                                        "{} → {}",
-                                        a.file_name().unwrap_or_default().to_string_lossy(),
-                                        b.display()
-                                    ));
                                 }
                             });
-                        let direct = c.queue.is_empty()
-                            && ui.button(format!("Convert {} files", jobs.len())).clicked();
-                        if direct || ui.button("Add preview to queue").clicked() {
-                            let targets: std::collections::HashSet<_> =
-                                jobs.iter().map(|(_, dest)| dest).collect();
-                            if c.queue.iter().any(|q| {
-                                q.jobs.iter().any(|(_, dest)| targets.contains(dest))
-                                    || (q.write_list && c.playlist && q.base == base)
-                            }) {
-                                c.report = "Duplicate output or playlist in queue".into();
-                            } else {
-                                c.report.clear();
-                                c.queue.push(ExportPlan {
-                                    base,
-                                    jobs,
-                                    preset,
-                                    reuse: c.reuse,
-                                    write_list: c.playlist,
-                                });
-                                start = direct;
+                            ui.add(TextEdit::singleline(&mut c.name).hint_text("Car, phone, home…").desired_width(160.));
+                            let name = c.name.trim();
+                            if ui
+                                .add_enabled(
+                                    !name.is_empty(),
+                                    Button::new(if profiles.contains_key(name) { "Update profile" } else { "Save profile" }),
+                                )
+                                .clicked()
+                            {
+                                profiles.insert(
+                                    name.into(),
+                                    Profile {
+                                        extras: c.extras,
+                                        workers: c.workers,
+                                        preset: PRESETS[c.format].0.into(),
+                                        folder: c.path.clone(),
+                                        location: c.location,
+                                        template: c.template.clone(),
+                                        pattern: c.pattern.clone(),
+                                        playlist: c.playlist,
+                                        reuse: c.reuse,
+                                    },
+                                );
+                            }
+                            if ui.add_enabled(profiles.contains_key(name), Button::new("Remove profile")).clicked() {
+                                profiles.remove(name);
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Path mask");
+                            ui.add(
+                                TextEdit::singleline(&mut c.pattern)
+                                    .hint_text("Blank keeps paths • %1/%3/%6 - %2")
+                                    .desired_width(330.),
+                            );
+                            ui.checkbox(&mut c.reuse, "Recheck existing");
+                            ui.checkbox(&mut c.playlist, "M3U8 playlist");
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Output format");
+                            ComboBox::from_id_salt("preset").selected_text(PRESETS[c.format].0).show_ui(ui, |ui| {
+                                for (i, p) in PRESETS.iter().enumerate() {
+                                    ui.selectable_value(&mut c.format, i, p.0);
+                                }
+                            });
+                        });
+                        ui.horizontal(|ui| {
+                            let mut same = c.location == 1;
+                            if ui.checkbox(&mut same, "Save beside originals").changed() {
+                                c.location = if same { 1 } else { 0 };
+                            }
+                            ui.radio_value(&mut c.location, 2, "New sibling folder");
+                            ui.radio_value(&mut c.location, 0, "Custom path");
+                            ui.label("Parallel files");
+                            ui.add(DragValue::new(&mut c.workers).range(1..=cpu_count()));
+                            ui.label(format!("of {} CPUs", cpu_count()));
+                        });
+                        c.extra_options(ui, &self.songs, self.browser.focus.as_ref());
+                        if c.location == 2 {
+                            ui.horizontal(|ui| {
+                                ui.label("Folder name");
+                                ui.text_edit_singleline(&mut c.template);
+                                ui.label("{folder} and {format}");
+                            });
+                        } else if c.location == 0 {
+                            ui.horizontal(|ui| {
+                                ui.label("Output folder");
+                                ui.add(TextEdit::singleline(&mut c.path).desired_width(570.));
+                            });
+                        } else {
+                            ui.label("Original names and subfolders retained. Same-extension conversions are blocked.");
+                        }
+                    });
+                    let preset = &PRESETS[c.format];
+                    ui.label(if preset.1 == "mp3" {
+                        "Lossy • Mono or stereo, 44.1 or 48 kHz. Compatible tags and first embedded image copied."
+                    } else {
+                        "Decoded samples must match exactly. Tags depend on format. WAV omits artwork."
+                    });
+                    ui.label("Existing files are never overwritten. Recheck verifies audio, main tags and cover before reuse.");
+                    ui.label(if preset.2 == "mp3" {
+                        "Required verification • Full decode and second MP3 encode for comparison"
+                    } else {
+                        "Required verification • Exact decoded audio comparison"
+                    });
+                    if !busy && c.log.is_empty() {
+                        let mut start = false;
+                        c.queue_options(ui);
+                        if c.cue_button(ui, &self.songs, self.browser.focus.as_ref()) {
+                            return;
+                        }
+                        if !c.queue.is_empty() {
+                            ui.horizontal(|ui| {
+                                start = ui.button(format!("Run {} queued exports", c.queue.len())).clicked();
+                                if ui.button("Clear queue").clicked() {
+                                    c.queue.clear();
+                                    start = false;
+                                }
+                            });
+                            ScrollArea::vertical().id_salt("queued").max_height(65.).show(ui, |ui| {
+                                for e in &c.queue {
+                                    ui.collapsing(format!("{} • {} tracks → {}", e.preset.0, e.jobs.len(), e.base.display()), |ui| {
+                                        ui.label(format!(
+                                            "Recheck {} • Track gain {} • Cover limit {} px (0 keeps original) • LRC {} • Playlist {}",
+                                            e.reuse, e.extras.gain, e.extras.limit, e.extras.lrc, e.write_list
+                                        ));
+                                        for (src, dest) in &e.jobs {
+                                            ui.label(format!("{} → {}", src.display(), dest.display()));
+                                        }
+                                    });
+                                }
+                            });
+                        }
+                        match destination(&self.root, c.location, &c.template, c.format, &c.path).and_then(|base| {
+                            let jobs = scoped_layout(
+                                &self.root,
+                                &self.songs,
+                                base.to_str().context("Output path requires UTF-8")?,
+                                preset,
+                                if c.location == 1 { "" } else { &c.pattern },
+                                c.reuse,
+                                c.scope,
+                                self.browser.focus.as_ref(),
+                            )?;
+                            Ok((base, jobs))
+                        }) {
+                            Ok((base, jobs)) => {
+                                ScrollArea::vertical().id_salt("destinations").max_height(125.).show_rows(
+                                    ui,
+                                    ui.text_style_height(&TextStyle::Body),
+                                    jobs.len(),
+                                    |ui, range| {
+                                        for (a, b) in &jobs[range] {
+                                            let text = format!("{} → {}", a.file_name().unwrap_or_default().to_string_lossy(), b.display());
+                                            ui.add(Label::new(&text).truncate()).on_hover_text(&text);
+                                        }
+                                    },
+                                );
+                                let direct = c.queue.is_empty() && ui.button(format!("Convert {} files", jobs.len())).clicked();
+                                if direct || ui.button("Add preview to queue").clicked() {
+                                    let targets: std::collections::HashSet<_> = jobs.iter().map(|(_, dest)| dest).collect();
+                                    if c.queue.iter().any(|q| {
+                                        q.jobs.iter().any(|(_, dest)| targets.contains(dest)) || (q.write_list && c.playlist && q.base == base)
+                                    }) {
+                                        c.report = "Duplicate output or playlist in queue".into();
+                                    } else {
+                                        c.report.clear();
+                                        c.queue.push(ExportPlan {
+                                            extras: c.extras,
+                                            base,
+                                            jobs,
+                                            preset,
+                                            reuse: c.reuse,
+                                            write_list: c.playlist,
+                                        });
+                                        start = direct;
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                ui.label(e.to_string());
                             }
                         }
-                    }
-                    Err(e) => {
-                        ui.label(e.to_string());
-                    }
-                }
-                if start {
-                    let queue = std::mem::take(&mut c.queue);
-                    c.log.clear();
-                    c.report.clear();
-                    let (tx, rx) = channel();
-                    c.pending = Some(rx);
-                    c.stop = Arc::default();
-                    let stop = c.stop.clone();
-                    let workers = c.workers;
+                        if start {
+                            let queue = std::mem::take(&mut c.queue);
+                            c.total = queue.iter().map(|p| p.jobs.len()).sum();
+                            c.done = 0;
+                            c.started = Some(std::time::Instant::now());
+                            c.pause = Arc::default();
+                            let pause = c.pause.clone();
+                            c.log.clear();
+                            c.report.clear();
+                            let (tx, rx) = channel();
+                            c.pending = Some(rx);
+                            c.stop = Arc::default();
+                            let stop = c.stop.clone();
+                            let workers = c.workers;
 
-                    std::thread::spawn(move || run_queue(queue, workers, stop, tx));
-                }
-            }
-            if c.pending.is_some() {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    if ui.button("Cancel after current verification").clicked() {
-                        c.stop.store(true, Ordering::Release);
+                            std::thread::spawn(move || run_queue(queue, workers, stop, pause, tx));
+                        }
                     }
-                });
-            } else {
-                ui.horizontal(|ui| {
-                    if !c.log.is_empty() && ui.button("Save verification report").clicked() {
-                        let path = self.root.join(format!(
-                            "GrooveTag-verification-{}.txt",
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .unwrap_or_default()
-                                .as_millis()
-                        ));
-                        c.report = match archive::export(&path, c.log.join("\n").as_bytes()) {
-                            Ok(()) => format!("Saved {}", path.display()),
-                            Err(e) => format!("Report failed • {e}"),
-                        };
+                    if c.pending.is_some() {
+                        ui.horizontal(|ui| {
+                            let paused = c.pause.load(Ordering::Acquire);
+                            if ui.button(if paused { "Resume" } else { "Pause after active files" }).clicked() {
+                                c.pause.store(!paused, Ordering::Release);
+                            }
+                            let remaining = if c.done > 0 && !paused {
+                                format!(
+                                    " • ~{:.0} s left",
+                                    c.started.unwrap().elapsed().as_secs_f64() * (c.total - c.done) as f64 / c.done as f64
+                                )
+                            } else {
+                                String::new()
+                            };
+                            ui.add(
+                                ProgressBar::new(c.done as f32 / c.total.max(1) as f32)
+                                    .desired_width(270.)
+                                    .text(format!("{} / {} verified{remaining}", c.done, c.total)),
+                            );
+                            if ui.button("Cancel after current verification").clicked() {
+                                c.stop.store(true, Ordering::Release);
+                            }
+                        });
+                    } else {
+                        ui.horizontal(|ui| {
+                            if !c.log.is_empty() && ui.button("Save verification report").clicked() {
+                                let path = self.root.join(format!(
+                                    "GrooveTag-verification-{}.txt",
+                                    std::time::SystemTime::now()
+                                        .duration_since(std::time::UNIX_EPOCH)
+                                        .unwrap_or_default()
+                                        .as_millis()
+                                ));
+                                c.report = match archive::export(&path, c.log.join("\n").as_bytes()) {
+                                    Ok(()) => format!("Saved {}", path.display()),
+                                    Err(e) => format!("Report failed • {e}"),
+                                };
+                            }
+                            if !c.log.is_empty() && ui.button("New conversion").clicked() {
+                                c.report.clear();
+                                c.log.clear();
+                            }
+                            if ui.button("Close").clicked() {
+                                c.queue.clear();
+                                c.open = false;
+                                c.report.clear();
+                                c.log.clear();
+                            }
+                        });
                     }
-                    if !c.log.is_empty() && ui.button("New conversion").clicked() {
-                        c.report.clear();
-                        c.log.clear();
+                    if !c.report.is_empty() {
+                        ui.label(&c.report);
                     }
-                    if ui.button("Close").clicked() {
-                        c.queue.clear();
-                        c.open = false;
-                        c.report.clear();
-                        c.log.clear();
-                    }
-                });
-            }
-            if !c.report.is_empty() {
-                ui.label(&c.report);
-            }
-            ScrollArea::vertical()
-                .id_salt("conversion-log")
-                .stick_to_bottom(true)
-                .max_height(138.)
-                .show(ui, |ui| {
-                    for line in &c.log {
-                        ui.label(line);
-                    }
+                    ScrollArea::vertical()
+                        .id_salt("conversion-log")
+                        .stick_to_bottom(true)
+                        .max_height(138.)
+                        .show(ui, |ui| {
+                            for line in &c.log {
+                                ui.label(line);
+                            }
+                        });
                 });
         });
     }
@@ -1088,9 +1294,11 @@ fn run_queue(
     queue: Vec<ExportPlan>,
     workers: usize,
     stop: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
     tx: std::sync::mpsc::Sender<String>,
 ) {
     for ExportPlan {
+        extras,
         jobs,
         base,
         preset,
@@ -1102,14 +1310,31 @@ fn run_queue(
             break;
         }
         let total = jobs.len();
+        let began = std::time::Instant::now();
+        let _ = tx.send(format!(
+            "{} • {} workers • recheck {} • gain {} • cover limit {} • LRC {}",
+            preset.0,
+            workers.min(total),
+            reuse,
+            extras.gain,
+            extras.limit,
+            extras.lrc
+        ));
         let done = parallel(total, workers, &stop, |i| {
+            while pause.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            if stop.load(Ordering::Acquire) {
+                return false;
+            }
             let (src, dest) = &jobs[i];
             let _ = tx.send(format!("{}/{} • {}", i + 1, total, src.display()));
-            match if reuse {
-                render(src, dest, preset, &stop, true)
-            } else {
-                convert(src, dest, preset, &stop)
-            } {
+            match render_with(src, dest, preset, &stop, reuse, extras).and_then(|hashes| {
+                if extras.lrc {
+                    queue::sidecar(src, dest)?;
+                }
+                Ok(hashes)
+            }) {
                 Ok(checksums) => {
                     let _ = tx.send(format!(
                         "Verified • {} • {}\n{checksums}",
@@ -1133,7 +1358,10 @@ fn run_queue(
                 }
             });
         }
-        let _ = tx.send(format!("Finished • {done} of {total} outputs verified"));
+        let _ = tx.send(format!(
+            "Finished • {done} of {total} outputs verified in {:.1} s",
+            began.elapsed().as_secs_f64()
+        ));
         if done != total {
             let _ = tx.send("Queue stopped • review incomplete outputs".into());
             break;
@@ -1152,6 +1380,7 @@ fn queue_keeps_verified_outputs_on_later_collision() -> Result<()> {
         let dest = base.join("song.mp3");
         paths.push(dest.clone());
         queue.push(ExportPlan {
+            extras: Extras::default(),
             jobs: vec![(src.clone(), dest)],
             base,
             preset: &PRESETS[i % 2],
@@ -1162,7 +1391,7 @@ fn queue_keeps_verified_outputs_on_later_collision() -> Result<()> {
     fs::create_dir(paths[2].parent().unwrap())?;
     fs::write(&paths[2], b"occupied")?;
     let (tx, rx) = channel();
-    run_queue(queue, 2, Arc::default(), tx);
+    run_queue(queue, 2, Arc::default(), Arc::default(), tx);
     assert!(rx.iter().any(|line| line.contains("Queue stopped")));
     for i in 0..2 {
         verify(&src, &paths[i], &PRESETS[i], &probe(&src)?)?;

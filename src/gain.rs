@@ -15,7 +15,7 @@ pub struct Panel {
     pending: Option<Receiver<Result<Vec<Job>>>>,
     status: String,
 }
-fn measure(files: &[Song]) -> Result<[String; 2]> {
+pub(crate) fn measure(files: &[Song]) -> Result<[String; 2]> {
     ensure!(!files.is_empty(), "Check tracks first");
     let mut cmd = Command::new("ffmpeg");
     cmd.args([

@@ -2,6 +2,16 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [2.2.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.2.0-rc.1) — Resumable exports and verified CUE splitting
+
+Save an export queue, pause between files and restore it after restarting. Restored jobs recheck finished audio and refuse changed sources or conflicting outputs. Save the queue before starting if you want to resume later.
+
+Profiles now remember worker count, track ReplayGain, artwork limits and matching LRC lyrics. Suggest workers samples source read speed. Progress shows verified outputs and approximate time remaining.
+
+Split a single mono or stereo FLAC with a matching UTF-8 CUE into numbered FLAC tracks. GrooveTag verifies each decoded sample range before publishing the new folder. Only continuous INDEX 01 layouts starting at zero are supported.
+
+This is a prerelease. Keep independent backups. Conversion never replaces your originals.
+
 ## [2.1.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.1.0-rc.1) — Combined album search and update restart
 
 Use F9 → Combined to search iTunes and MusicBrainz concurrently, plus Discogs if configured. Load two editions and use the field menus to compare and combine values. Track fields require a unique disc and track match. Review one album folder at a time, with CD subfolders grouped together.
