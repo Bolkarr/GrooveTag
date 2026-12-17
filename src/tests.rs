@@ -823,3 +823,66 @@ fn late_stop_retains_recovery_after_last_worker_finishes() -> Result<()> {
     assert!(path.exists());
     Ok(())
 }
+
+#[test]
+fn timed_mp3_preserves_plain_and_undo() -> Result<()> {
+    use id3::{frame::Lyrics, Tag, TagLike, Version};
+    let tmp = tempfile::tempdir()?;
+    for version in [Version::Id3v23, Version::Id3v24] {
+        let path = tmp.path().join(format!("{version:?}.mp3"));
+        assert!(Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=1"])
+            .arg(&path)
+            .status()?
+            .success());
+        let mut tag = Tag::new();
+        tag.add_frame(Lyrics {
+            lang: "eng".into(),
+            description: "Plain".into(),
+            text: "Keep me".into(),
+        });
+        tag.write_to_path(&path, version)?;
+        let original = std::fs::read(&path)?;
+        let cues = vec![(12, "Café".into()), (502, "音楽".into())];
+        let undo = embed_timed(tmp.path(), &read(&path)?, &cues)?;
+        assert_eq!(timed_text(&path)?, "[00:00.012]Café\n[00:00.502]音楽\n");
+        undo.restore()?;
+        assert_eq!(std::fs::read(&path)?, original);
+        embed_timed(tmp.path(), &read(&path)?, &cues)?;
+        let song = read(&path)?;
+        let mut tags = song.tags.clone();
+        tags[0] = "Later edit".into();
+        apply(
+            tmp.path(),
+            &Job {
+                dest: path.clone(),
+                song,
+                tags,
+                target: None,
+            },
+            None,
+        )?;
+        assert_eq!(timed_text(&path)?, "[00:00.012]Café\n[00:00.502]音楽\n");
+        // A trailing byte after the final timestamp breaks strict ID3 readers.
+        let encoded = std::fs::read(&path)?;
+        let at = encoded.windows(4).position(|w| w == b"SYLT").unwrap();
+        let len = encoded[at + 7] as usize;
+        assert!(len < 128 && encoded[at + 4..at + 7] == [0; 3]);
+        assert_eq!(
+            &encoded[at + 10 + len - 4..at + 10 + len],
+            &502u32.to_be_bytes()
+        );
+        if let Some(out) = std::env::var_os("GROOVETAG_SYLT_FIXTURES") {
+            std::fs::copy(
+                &path,
+                std::path::Path::new(&out).join(path.file_name().unwrap()),
+            )?;
+        }
+        let next = embed_timed(tmp.path(), &read(&path)?, &cues[..1])?;
+        assert_eq!(timed_text(&path)?, "[00:00.012]Café\n");
+        next.restore()?;
+        assert_ne!(std::fs::read(&path)?, original);
+        assert!(undo.restore().is_err());
+    }
+    Ok(())
+}

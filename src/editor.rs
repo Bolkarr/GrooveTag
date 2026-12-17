@@ -10,6 +10,7 @@ pub struct Editor {
     frames: Vec<String>,
     error: String,
     confirm_discard: bool,
+    confirm_timed: bool,
     lyrics_file: String,
     lookup: crate::lyrics::Lookup,
 }
@@ -116,6 +117,50 @@ impl App {
         );
         if self.songs.iter().filter(|s| s.selected).count() == 1 {
             self.lyrics_search(ui);
+            if let Some(path) = self.browser.single.as_ref().filter(|p| mp3(p)) {
+                if ui
+                    .add_enabled(
+                        !self.editor.lookup.timed().is_empty(),
+                        Button::new("Embed / replace GrooveTag SYLT only…"),
+                    )
+                    .clicked()
+                {
+                    self.editor.confirm_timed = true;
+                }
+                if self.editor.confirm_timed {
+                    ui.label("Save timed lyrics only to this MP3? Other edits stay staged.");
+                    if ui.button("Write timed lyrics now").clicked() {
+                        self.editor.confirm_timed = false;
+                        let result = (|| -> Result<()> {
+                            let song = self
+                                .songs
+                                .iter_mut()
+                                .find(|s| s.selected && s.path == *path)
+                                .context("Select this track")?;
+                            let undo = embed_timed(&self.root, song, self.editor.lookup.timed())?;
+                            self.undo = vec![undo];
+                            *song = read(path)?;
+                            song.selected = true;
+                            self.status =
+                                "Verified synchronized lyrics • Original in .groovetag-backups"
+                                    .into();
+                            Ok(())
+                        })();
+                        self.editor.error = match result {
+                            Ok(()) => {
+                                if !self.editor.frames.iter().any(|f| f == "SYLT") {
+                                    self.editor.frames.push("SYLT".into());
+                                }
+                                String::new()
+                            }
+                            Err(e) => format!("{e:#}"),
+                        };
+                    }
+                    if ui.button("Keep existing timing").clicked() {
+                        self.editor.confirm_timed = false;
+                    }
+                }
+            }
         } else {
             ui.small("Use Tools → Batch timed lyrics to review matches for checked files.");
         }

@@ -12,6 +12,7 @@ mod media;
 mod protection;
 mod recognition;
 mod updater;
+mod watch;
 mod web;
 use browser::*;
 mod library;
@@ -828,6 +829,9 @@ impl eframe::App for App {
             || self.mask_dialog
             || self.extra;
         self.finish_scan(ctx);
+        if !modal && !busy && !self.scanning() {
+            self.browser.watch.poll(ctx, &self.root, &self.songs);
+        }
         if self.tab == 1 && self.jobs.is_empty() {
             self.load_unchecked();
         }

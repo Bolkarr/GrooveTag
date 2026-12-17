@@ -772,10 +772,10 @@ impl App {
                         let direct = c.queue.is_empty()
                             && ui.button(format!("Convert {} files", jobs.len())).clicked();
                         if direct || ui.button("Add preview to queue").clicked() {
+                            let targets: std::collections::HashSet<_> =
+                                jobs.iter().map(|(_, dest)| dest).collect();
                             if c.queue.iter().any(|q| {
-                                q.jobs
-                                    .iter()
-                                    .any(|(_, dest)| jobs.iter().any(|(_, other)| other == dest))
+                                q.jobs.iter().any(|(_, dest)| targets.contains(dest))
                                     || (q.write_list && c.playlist && q.base == base)
                             }) {
                                 c.report = "Duplicate output or playlist in queue".into();
@@ -806,59 +806,7 @@ impl App {
                     let stop = c.stop.clone();
                     let workers = c.workers;
 
-                    std::thread::spawn(move || {
-                        for ExportPlan {
-                            jobs,
-                            base,
-                            preset,
-                            reuse,
-                            write_list,
-                        } in queue
-                        {
-                            if stop.load(Ordering::Acquire) {
-                                break;
-                            }
-                            let total = jobs.len();
-                            let done = parallel(total, workers, &stop, |i| {
-                                let (src, dest) = &jobs[i];
-                                let _ = tx.send(format!("{}/{} • {}", i + 1, total, src.display()));
-                                match if reuse {
-                                    render(src, dest, preset, &stop, true)
-                                } else {
-                                    convert(src, dest, preset, &stop)
-                                } {
-                                    Ok(checksums) => {
-                                        let _ = tx.send(format!(
-                                            "Verified • {} • {}\n{checksums}",
-                                            preset.0,
-                                            dest.display()
-                                        ));
-                                        true
-                                    }
-                                    Err(e) => {
-                                        let _ =
-                                            tx.send(format!("Skipped {} • {e:#}", src.display()));
-                                        false
-                                    }
-                                }
-                            });
-                            if write_list && done == total && !stop.load(Ordering::Acquire) {
-                                let _ = tx.send(match playlist(&base, &jobs) {
-                                    Ok(()) => "Playlist verified • GrooveTag.m3u8".into(),
-                                    Err(e) => {
-                                        stop.store(true, Ordering::Release);
-                                        format!("Playlist failed • {e}")
-                                    }
-                                });
-                            }
-                            let _ =
-                                tx.send(format!("Finished • {done} of {total} outputs verified"));
-                            if done != total {
-                                let _ = tx.send("Queue stopped • review incomplete outputs".into());
-                                break;
-                            }
-                        }
-                    });
+                    std::thread::spawn(move || run_queue(queue, workers, stop, tx));
                 }
             }
             if c.pending.is_some() {
@@ -1133,5 +1081,95 @@ fn parallel_verified_outputs_and_templates() -> Result<()> {
     assert_eq!(hash, digest(&src)?);
     stop.store(true, Ordering::Release);
     assert_eq!(parallel(5, 3, &stop, |_| panic!("cancelled")), 0);
+    Ok(())
+}
+
+fn run_queue(
+    queue: Vec<ExportPlan>,
+    workers: usize,
+    stop: Arc<AtomicBool>,
+    tx: std::sync::mpsc::Sender<String>,
+) {
+    for ExportPlan {
+        jobs,
+        base,
+        preset,
+        reuse,
+        write_list,
+    } in queue
+    {
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
+        let total = jobs.len();
+        let done = parallel(total, workers, &stop, |i| {
+            let (src, dest) = &jobs[i];
+            let _ = tx.send(format!("{}/{} • {}", i + 1, total, src.display()));
+            match if reuse {
+                render(src, dest, preset, &stop, true)
+            } else {
+                convert(src, dest, preset, &stop)
+            } {
+                Ok(checksums) => {
+                    let _ = tx.send(format!(
+                        "Verified • {} • {}\n{checksums}",
+                        preset.0,
+                        dest.display()
+                    ));
+                    true
+                }
+                Err(e) => {
+                    let _ = tx.send(format!("Skipped {} • {e:#}", src.display()));
+                    false
+                }
+            }
+        });
+        if write_list && done == total && !stop.load(Ordering::Acquire) {
+            let _ = tx.send(match playlist(&base, &jobs) {
+                Ok(()) => "Playlist verified • GrooveTag.m3u8".into(),
+                Err(e) => {
+                    stop.store(true, Ordering::Release);
+                    format!("Playlist failed • {e}")
+                }
+            });
+        }
+        let _ = tx.send(format!("Finished • {done} of {total} outputs verified"));
+        if done != total {
+            let _ = tx.send("Queue stopped • review incomplete outputs".into());
+            break;
+        }
+    }
+}
+#[test]
+fn queue_keeps_verified_outputs_on_later_collision() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let src = tests::fixture(tmp.path())?;
+    let before = digest(&src)?;
+    let mut queue = vec![];
+    let mut paths = vec![];
+    for i in 0..4 {
+        let base = tmp.path().join(i.to_string());
+        let dest = base.join("song.mp3");
+        paths.push(dest.clone());
+        queue.push(ExportPlan {
+            jobs: vec![(src.clone(), dest)],
+            base,
+            preset: &PRESETS[i % 2],
+            reuse: false,
+            write_list: true,
+        });
+    }
+    fs::create_dir(paths[2].parent().unwrap())?;
+    fs::write(&paths[2], b"occupied")?;
+    let (tx, rx) = channel();
+    run_queue(queue, 2, Arc::default(), tx);
+    assert!(rx.iter().any(|line| line.contains("Queue stopped")));
+    for i in 0..2 {
+        verify(&src, &paths[i], &PRESETS[i], &probe(&src)?)?;
+        assert!(paths[i].with_file_name("GrooveTag.m3u8").is_file());
+    }
+    assert_eq!(fs::read(&paths[2])?, b"occupied");
+    assert!(!paths[3].exists());
+    assert_eq!(digest(&src)?, before);
     Ok(())
 }

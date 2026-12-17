@@ -2,6 +2,14 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [1.8.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.8.0-rc.1) — Synchronized MP3 lyrics, saved searches and folder watch
+
+In F5 → Lyrics, open a matching LRC file or edit timing from a search result. For a single MP3, choose Embed / replace GrooveTag SYLT only and confirm Write timed lyrics now. This saves timing separately from staged edits. Plain lyrics are preserved. Open GrooveTag SYLT reads the embedded timing. ID3v2.3 and v2.4 use milliseconds. Existing third-party or multiple SYLT frames block replacement. Use LRC for other formats. Keep a backup before editing.
+
+Choose a field and enter filter text, then use Saved searches → Save current filter. Restoring a search clears hidden-row and audit filters. Previously checked tracks remain checked. Settings persist on normal exit.
+
+Watch checks the open tree every 30 seconds while the main window is idle. Review new, changed and missing paths before deciding to reload. Reload discards staged edits and selection. Monitoring stops when you change folders or exit. It never writes music or downloads tags. Changes are detected from filesystem metadata, so use archive verification for content checks.
+
 ## [1.7.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.7.0-rc.1) — Portable export queue, album gain and artwork
 
 In Convert, load a profile, check the preview and choose Add preview to queue. Repeat with another destination, then run the queued exports. Each entry keeps its planned files and settings. The queue runs in order using parallel workers within each entry. Conflicts or failed verification stop later entries. Completed files stay in place. Closing the window clears pending plans.

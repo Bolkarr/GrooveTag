@@ -8,14 +8,14 @@ The main goal is to make a large archive safe to maintain while keeping familiar
 |---|---|---|
 | Archive verification | Baselines and read-only CLI reports | Benchmark large and remote archives |
 | Duplicate review | File and sample comparisons | Show playlist references before resolving duplicates |
-| Identification | Local fingerprints and optional AcoustID in F10, edition ranking in F9 | Resolve ambiguous multi-disc matches |
-| Portable copies | Saved profiles, incremental checks and relative playlists | Queue destinations and verify cover size limits |
-| Album audit | Artwork checks, resizing and reports | Visual similarity and crop controls |
-| ReplayGain | MP3 and FLAC track and single-album modes | Group multiple albums and cancel analysis |
+| Identification | Local fingerprints and optional AcoustID in F10, edition ranking in F9 | Suggest missing tracks across editions |
+| Portable copies | Queued profiles, incremental checks and relative playlists | Resume interrupted queues across restarts |
+| Album audit | Artwork checks, brightness comparison, cropping and reports | Compare detailed image differences |
+| ReplayGain | MP3 and FLAC track and grouped album analysis | Review group membership before measuring |
 | Spreadsheet workflows | CSV exchange and saved cleanup rules | Preview rectangular paste and keyboard fill-down |
-| Karaoke and classical | LRC editing, timing shifts and credits | SYLT writes and richer work and movement metadata |
+| Karaoke and classical | LRC, GrooveTag SYLT, timing shifts and classical credits | Support more languages and external timing formats |
 | Disc images | Individual file workflows | Investigate gap-aware CUE splitting and rip verification |
-| Automation | Archive verification and JSON Lines rule previews | Saved searches, rule playlists and watched-folder proposals |
+| Automation | Archive verification, rule previews, saved filters and folder watch | Rule playlists and persistent monitoring |
 
 The [roadmap](ROADMAP.md) prioritizes a subset of these opportunities. See the [checklist](TODO.md) for outstanding release tests.
 

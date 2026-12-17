@@ -2,11 +2,17 @@
 
 A Linux music tag editor and archive manager written in Rust. Browse nested albums, edit checked fields across thousands of tracks, compare online releases, and verify audio before replacing a file.
 
-**1.7.0-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v1.7.0-rc.1). Development and release work now share one branch, `main`. Use the pinned build instructions below to reproduce this release.
+**1.8.0-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v1.8.0-rc.1). Development and release work now share one branch, `main`. Use the pinned build instructions below to reproduce this release.
 
-[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v1.7.0-rc.1/GrooveTag-1.7.0-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v1.7.0-rc.1/GrooveTag-1.7.0-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.7.0-rc.1)
+[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v1.8.0-rc.1/GrooveTag-1.8.0-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v1.8.0-rc.1/GrooveTag-1.8.0-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.8.0-rc.1)
 
 ![Nested music folders with checkboxes for batch editing](docs/GrooveTag-tree.png)
+
+## New in 1.6 through 1.8
+
+- [Multi-disc matching and classical tags](GUIDE.md#multi-disc-matching-and-classical-tags) add optional disc inference and five new fields.
+- [Export queues, album gain and cropping](GUIDE.md#portable-export-queue-album-gain-and-artwork) help prepare portable libraries.
+- [Synchronized lyrics, saved searches and Watch](GUIDE.md#synchronized-mp3-lyrics-saved-searches-and-folder-watch) add karaoke timing to MP3 files and let you review library changes.
 
 ## Start with a copy of one album
 
@@ -23,13 +29,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-1.7.0-rc.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-1.7.0-rc.1-x86_64.AppImage
-    ./GrooveTag-1.7.0-rc.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-1.8.0-rc.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-1.8.0-rc.1-x86_64.AppImage
+    ./GrooveTag-1.8.0-rc.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-1.7.0-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-1.8.0-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -37,7 +43,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v1.7.0-rc.1
+    git switch --detach v1.8.0-rc.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 

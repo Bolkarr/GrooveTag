@@ -85,6 +85,9 @@ impl Lookup {
             format!("{} {}", s.tags[0], s.tags[1])
         };
     }
+    pub fn timed(&self) -> &[(i64, String)] {
+        &self.timing.cues
+    }
     fn rank(&self, m: &Match) -> (bool, bool, bool, u64, bool) {
         let distance = m
             .duration
@@ -343,6 +346,16 @@ impl Timing {
         ui.horizontal_wrapped(|ui| {
             if ui.button("Open matching LRC").clicked() {
                 match read_lrc(path) {
+                    Ok(text) => {
+                        self.source = text;
+                        self.offset = 0;
+                        changed = true;
+                    }
+                    Err(e) => self.error = e.to_string(),
+                }
+            }
+            if mp3(audio) && ui.button("Open GrooveTag SYLT").clicked() {
+                match timed_text(audio) {
                     Ok(text) => {
                         self.source = text;
                         self.offset = 0;

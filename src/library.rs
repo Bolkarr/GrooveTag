@@ -30,7 +30,7 @@ pub struct Song {
     pub bytes: u64,
     pub bitrate: u32,
     pub secs: u64,
-    version: [u64; 4],
+    pub(crate) version: [u64; 4],
 }
 pub struct Job {
     pub target: Option<id3::Version>,
@@ -384,6 +384,45 @@ pub fn apply_progress(
     cover: Option<&[u8]>,
     step: impl Fn(u8),
 ) -> Result<Undo> {
+    apply_inner(root, j, cover, None, step)
+}
+pub fn embed_timed(root: &Path, song: &Song, cues: &[(i64, String)]) -> Result<Undo> {
+    ensure!(
+        mp3(&song.path) && !cues.is_empty(),
+        "Choose an MP3 and load timed lyrics first"
+    );
+    ensure!(
+        cues.windows(2).all(|w| w[0].0 <= w[1].0),
+        "Check timestamp order"
+    );
+    let content = cues
+        .iter()
+        .map(|(ms, line)| {
+            ensure!(!line.contains('\0'), "Invalid lyric text");
+            Ok((
+                u32::try_from(*ms).context("Timestamp outside ID3 range")?,
+                line.clone(),
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let job = Job {
+        song: song.clone(),
+        dest: song.path.clone(),
+        tags: song.tags.clone(),
+        target: None,
+    };
+    validate(root, std::slice::from_ref(&job))?;
+    preflight(root, std::slice::from_ref(&job), None)?;
+    crate::archive::journal(root, std::slice::from_ref(&job), true)?;
+    apply_inner(root, &job, None, Some(&content), |_| {})
+}
+fn apply_inner(
+    root: &Path,
+    j: &Job,
+    cover: Option<&[u8]>,
+    timed: Option<&[(u32, String)]>,
+    step: impl Fn(u8),
+) -> Result<Undo> {
     step(1);
     preflight(root, std::slice::from_ref(j), cover)?;
     validate(root, std::slice::from_ref(j))?;
@@ -410,11 +449,11 @@ pub fn apply_progress(
     let tmp = tempfile::tempdir_in(parent)?;
     let stage = tmp.path().join(j.dest.file_name().unwrap());
     fs::copy(&backup, &stage)?;
-    if j.target.is_some() || j.tags != j.song.tags || cover.is_some() {
+    if timed.is_some() || j.target.is_some() || j.tags != j.song.tags || cover.is_some() {
         let f = lofty::read_from_path(&stage)?;
         let kind = f.primary_tag_type();
         if mp3(&stage) {
-            write_mp3(&stage, j, cover)?;
+            write_mp3(&stage, j, cover, timed)?;
         } else {
             let mut tag = f
                 .primary_tag()
@@ -524,7 +563,7 @@ pub fn apply_progress(
     }
     step(3);
     let verified = integrity::synced(&stage)?;
-    if j.target.is_some() || j.tags != j.song.tags || cover.is_some() {
+    if timed.is_some() || j.target.is_some() || j.tags != j.song.tags || cover.is_some() {
         integrity::verify_audio(&backup, &stage)
             .with_context(|| format!("Audio check failed for {}", src.display()))?;
     } else {

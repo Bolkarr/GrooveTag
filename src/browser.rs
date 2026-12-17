@@ -35,6 +35,7 @@ const TAG: [usize; 16] = [0, 0, 2, 1, 3, 4, 5, 0, 0, 0, 6, 7, 8, 9, 0, 0];
 #[derive(Deserialize, Serialize)]
 #[serde(default)]
 pub struct Prefs {
+    searches: Vec<(usize, String)>,
     pub auto_update: bool,
     pub clean_image: Option<(PathBuf, [u8; 32])>,
     pub undo: Vec<Undo>,
@@ -60,6 +61,7 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            searches: vec![],
             undo: vec![],
             auto_update: true,
             clean_image: None,
@@ -140,6 +142,7 @@ impl Drop for Worker {
 }
 #[derive(Default)]
 pub struct Browser {
+    pub watch: watch::Watch,
     pub prefs: Prefs,
     worker: Option<Worker>,
     pub focus: Option<PathBuf>,
@@ -374,6 +377,9 @@ impl App {
         if self.root != root {
             self.browser.folded.clear();
         }
+        let watching = self.root == root && self.browser.watch.enabled;
+        self.browser.watch = Default::default();
+        self.browser.watch.enabled = watching;
         self.root = root.clone();
         let b = &mut self.browser;
         b.hide = false;
@@ -821,6 +827,44 @@ impl App {
             }
             if self.albums.filter.is_some() {
                 ui.label("Album audit filter active");
+            }
+            ui.menu_button("Saved searches", |ui| {
+                let item = (self.browser.field, self.filter.clone());
+                let saved = &mut self.browser.prefs.searches;
+                if ui
+                    .add_enabled(
+                        !item.1.trim().is_empty() && !saved.contains(&item),
+                        Button::new("Save current filter"),
+                    )
+                    .clicked()
+                {
+                    saved.insert(0, item);
+                }
+                let mut remove = None;
+                ScrollArea::vertical().max_height(250.).show(ui, |ui| {
+                    for (i, (field, text)) in saved.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            if ui.small_button("Remove").clicked() {
+                                remove = Some(i);
+                            }
+                            if let Some(label) = fields.get(*field) {
+                                if ui.button(format!("{label} • {text}")).clicked() {
+                                    self.browser.field = *field;
+                                    self.filter = text.clone();
+                                    self.browser.hide = false;
+                                    self.albums.filter = None;
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                    }
+                });
+                if let Some(i) = remove {
+                    saved.remove(i);
+                }
+            });
+            if self.browser.watch.menu(ui) {
+                self.navigate(&self.root.clone());
             }
             ui.menu_button("Columns", |ui| self.columns(ui));
         });
@@ -1411,5 +1455,15 @@ fn country_folder_tree() -> Result<()> {
         assert_eq!(job.tags[1], "Keep");
         assert_eq!(job.dest, job.song.path);
     }
+    Ok(())
+}
+
+#[test]
+fn saved_filter_compatibility() -> Result<()> {
+    let mut old: Prefs = serde_json::from_str("{}")?;
+    assert!(old.searches.is_empty());
+    old.searches.push((2, "Björk".into()));
+    let saved: Prefs = serde_json::from_slice(&serde_json::to_vec(&old)?)?;
+    assert_eq!(old.searches, saved.searches);
     Ok(())
 }

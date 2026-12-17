@@ -1,4 +1,4 @@
-## GrooveTag 1.7 release candidate
+## GrooveTag 1.8 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
 
@@ -51,7 +51,7 @@ For lyrics, open F5 and choose Lyrics. Check artist and title before searching. 
 
 ## Timed lyrics and automation
 
-**F5 → Lyrics** opens the single-track editor. **Open matching LRC** loads a UTF-8 file with the song’s stem and the lowercase .lrc extension. Alternatively search LRCLIB and choose **Edit timing**. Edit timestamps such as `[00:12.500]` alongside the lyrics. Multiple timestamps on a line are supported. **Play from start** launches FFplay and highlights the current line using elapsed time. Device startup latency may affect the preview. Click a line to stop and inspect its time. A positive shift in milliseconds delays the lyrics. **Save timed copy** writes song.lrc or song.edited.lrc when song.lrc already exists. Existing files are protected. Apply handles embedded plain lyrics separately. ID3 SYLT is read-only.
+**F5 → Lyrics** opens the single-track editor. **Open matching LRC** loads a UTF-8 file with the song’s stem and the lowercase .lrc extension. Alternatively search LRCLIB and choose **Edit timing**. Edit timestamps such as `[00:12.500]` alongside the lyrics. Multiple timestamps on a line are supported. **Play from start** launches FFplay and highlights the current line using elapsed time. Device startup latency may affect the preview. Click a line to stop and inspect its time. A positive shift in milliseconds delays the lyrics. **Save timed copy** writes song.lrc or song.edited.lrc when song.lrc already exists. Existing files are protected. Apply handles embedded plain lyrics separately. See Synchronized MP3 lyrics below for embedding timed cues.
 
 Check songs and choose **Tools → Batch timed lyrics**. Search sends artist and title to LRCLIB. GrooveTag requires matching names and duration within three seconds, and favors the same album. Select a result to inspect its text. Check the ones you want to save. Stop cancels remaining searches after any request already in flight. LRC exports are separate from audio edits.
 
@@ -150,7 +150,7 @@ Check your lossless originals and click **Convert**. The default sibling templat
 
 Recheck existing reruns the audio comparison, checks source artist, album and title when present and compares the first embedded picture where supported. It does not synchronize other metadata. MP3 checks still require a fresh encode. Conflicts leave existing files untouched. After every checked track passes, GrooveTag writes GrooveTag.m3u8 with relative UTF-8 paths in selection list order. A different existing playlist is left intact. Use a new folder for changed selections or presets. Use a filesystem with hard link support.
 
-For playback leveling, check mono or stereo MP3 and FLAC tracks, then **Tools → ReplayGain**. Use single-album mode only when all checked tracks, including hidden ones, belong to one album. FFmpeg's replaygain filter measures each track and, in album mode, the joined audio. Album analysis opens all selected inputs together. Analyze and preview tags, inspect the gain and peak values, then apply. Track mode retains existing album values. The player must support ReplayGain. This writes metadata only and uses the normal backup and audio verification process. Closing analysis discards results and lets the background scan finish.
+For playback leveling, check mono or stereo MP3 and FLAC tracks, then **Tools → ReplayGain**. Use single-album mode only when all checked tracks, including hidden ones, belong to one album. FFmpeg's replaygain filter measures each track and, in album mode, the joined audio. Album analysis opens all selected inputs together. Analyze and preview tags, inspect the gain and peak values, then apply. Track mode retains existing album values. The player must support ReplayGain. This writes metadata only and uses the normal backup and audio verification process. Closing analysis discards results and stops after active measurements finish.
 
 ## Album audit and artwork
 
@@ -186,3 +186,11 @@ In Convert, load a profile, check the preview and choose Add preview to queue. R
 In ReplayGain choose Calculate album gain and Separate by folder, album and album artist. Numbered CD and Disc folders share their parent. Review group membership first. Cancel stops scheduling and discards results after active measurements finish.
 
 In Album audit and artwork select a source, enter pixels to trim from each edge and press Crop preview. Reload the source to reset. Crops use PNG. Check the resulting dimensions before export or embedding. Similar brightness warnings are approximate and never choose a replacement automatically.
+
+## Synchronized MP3 lyrics, saved searches and folder watch
+
+In F5 → Lyrics, open a matching LRC file or edit timing from a search result. For a single MP3, choose Embed / replace GrooveTag SYLT only and confirm Write timed lyrics now. This saves timing separately from staged edits. Plain lyrics are preserved. Open GrooveTag SYLT reads the embedded timing. ID3v2.3 and v2.4 use milliseconds. Existing third-party or multiple SYLT frames block replacement. Use LRC for other formats. Keep a backup before editing.
+
+Choose a field and enter filter text, then use Saved searches → Save current filter. Restoring a search clears hidden-row and audit filters. Previously checked tracks remain checked. Settings persist on normal exit.
+
+Watch checks the open tree every 30 seconds while the main window is idle. Review new, changed and missing paths before deciding to reload. Reload discards staged edits and selection. Monitoring stops when you change folders or exit. It never writes music or downloads tags. Changes are detected from filesystem metadata, so use archive verification for content checks.

@@ -1,10 +1,18 @@
 # GrooveTag roadmap
 
-**Current public build — [1.7.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.7.0-rc.1)**
+**Current public build — [1.8.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.8.0-rc.1)**
 
-The 1.5 release candidate includes timed lyrics, read-only rule previews and changes to F9 positioning and AppImage rollback. The [changelog](CHANGELOG.md) covers every public prerelease since 0.3. The [checklist](TODO.md) tracks remaining tests and implementation work.
+[Release history](CHANGELOG.md) · [Test checklist](TODO.md) · [Guide](GUIDE.md)
 
-## Next decision — 1.5 stable readiness
+## Delivered in release candidates
+
+| Milestone | Available | Boundary |
+|---|---|---|
+| 1.6 | Disc-folder grouping, F9 position matching, Classical editor | Conflicting disc information needs manual review. |
+| 1.7 | Queued exports, grouped ReplayGain, artwork comparison and cropping | Queues last for one session. Cancellation waits for active measurements. |
+| 1.8 | MP3 synchronized lyrics, saved filters, opt-in change detection | Only GrooveTag timing is replaceable. Watch proposes a reload and leaves files alone. |
+
+## Next decision — stable readiness
 
 Protecting the collection comes first. Proposed release checks, in priority order.
 
@@ -13,15 +21,11 @@ Protecting the collection comes first. Proposed release checks, in priority orde
 3. **Test installation and rollback.** Check upgrades from 1.4, custom executable names, Restart now, crashes, clean exits and the second launch. Verify released checksums on clean Linux installations.
 4. **Repeat regression checks on main.** RC 2 consolidated all 19 feature branches. Compare future tagged builds with the previous release and retain recovery, folder tree, cover-only and updater tests.
 
-## Proposed milestones after 1.5
+## Proposed follow-up
 
-These are suggested priorities. Version assignments and scope may change after testing and community feedback.
-
-| Target | User outcome | Completion test |
-|---|---|---|
-| 1.6 — Multi-disc albums | Combine disc folders on demand and compare a partial collection with an online edition. Improve classical credits and work/movement tags. | A missing track on disc one leaves disc two correctly aligned. Ambiguous matches require review. Unselected credits survive a save. |
-| 1.7 — Portable collections | Queue multiple verified exports, group ReplayGain by album, cancel analysis and improve cover selection and cropping. | Two albums produce independent gain values. Interrupted exports preserve sources and completed outputs. Reopening a resized image confirms the expected dimensions. |
-| 1.8 — Lyrics and automation | Explore writable ID3 synchronized lyrics, saved searches and watched-folder suggestions. | A timestamp round trip preserves timing and plain lyrics. Folder events generate reviewable proposals without silently changing audio files. |
+- Test real multi-disc compilations and portable player support for classical tags and Unicode synchronized lyrics.
+- Preview ReplayGain group membership before analysis and save export queues across restarts.
+- Review folder changes selectively without losing staged edits. Keep monitoring opt-in and read-only.
 
 ## Longer-term investigations
 

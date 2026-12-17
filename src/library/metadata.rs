@@ -357,7 +357,12 @@ pub fn read_fields(p: &Path, tag: Option<&Tag>) -> Result<Fields> {
             .into()
     })))
 }
-pub fn write_mp3(p: &Path, j: &Job, cover: Option<&[u8]>) -> Result<()> {
+pub fn write_mp3(
+    p: &Path,
+    j: &Job,
+    cover: Option<&[u8]>,
+    timed: Option<&[(u32, String)]>,
+) -> Result<()> {
     use frame::{Content, Frame};
     let existing = load(p)?;
     let new = existing.is_none();
@@ -484,6 +489,92 @@ pub fn write_mp3(p: &Path, j: &Job, cover: Option<&[u8]>) -> Result<()> {
             });
         }
     }
-    t.write_to_path(p, version)?;
+    if let Some(cues) = timed {
+        if t.get("SYLT").is_some() {
+            owned_lyrics(&t)?;
+        }
+        let plain = t.lyrics().cloned().collect::<Vec<_>>();
+        t.remove("SYLT");
+        t.add_frame(frame::SynchronisedLyrics {
+            lang: "und".into(),
+            description: "GrooveTag".into(),
+            timestamp_format: frame::TimestampFormat::Ms,
+            content_type: frame::SynchronisedLyricsType::Lyrics,
+            content: cues.to_vec(),
+        });
+        write_checked_id3(&mut t, p, version)?;
+        let saved = id3::Tag::read_from_path(p)?;
+        ensure!(
+            owned_lyrics(&saved)?.content == cues && saved.lyrics().eq(plain.iter()),
+            "Timed or plain lyrics verification failed"
+        );
+        return Ok(());
+    }
+    write_checked_id3(&mut t, p, version)?;
+    Ok(())
+}
+
+fn owned_lyrics(tag: &id3::Tag) -> Result<&frame::SynchronisedLyrics> {
+    ensure!(
+        tag.frames().filter(|f| f.id() == "SYLT").count() == 1,
+        "Expected exactly one synchronized lyrics frame"
+    );
+    let f = tag
+        .synchronised_lyrics()
+        .next()
+        .context("Unreadable synchronized lyrics")?;
+    ensure!(
+        f.timestamp_format == frame::TimestampFormat::Ms
+            && f.content_type == frame::SynchronisedLyricsType::Lyrics
+            && f.description == "GrooveTag"
+            && f.lang == "und",
+        "Preserving existing third-party SYLT. Save an LRC instead."
+    );
+    Ok(f)
+}
+pub fn timed_text(path: &Path) -> Result<String> {
+    let tag = id3::Tag::read_from_path(path)?;
+    Ok(owned_lyrics(&tag)?
+        .content
+        .iter()
+        .map(|(ms, line)| {
+            format!(
+                "[{:02}:{:02}.{:03}]{}\n",
+                ms / 60000,
+                ms / 1000 % 60,
+                ms % 1000,
+                line
+            )
+        })
+        .collect())
+}
+
+// id3 1.17 appends a trailing zero to SYLT that strict readers interpret as
+// an incomplete extra cue. Encode through the last timestamp on every save.
+fn write_checked_id3(tag: &mut id3::Tag, path: &Path, version: Version) -> Result<()> {
+    let expected = tag.synchronised_lyrics().cloned().collect::<Vec<_>>();
+    for f in tag.frames_vec_mut() {
+        if let Some(lyrics) = f.content().synchronised_lyrics() {
+            let mut raw = f.content().to_unknown()?.into_owned();
+            raw.version = version;
+            ensure!(raw.data.pop() == Some(0), "Unexpected SYLT encoding");
+            if let Some((ms, _)) = lyrics.content.last() {
+                ensure!(
+                    raw.data.ends_with(&ms.to_be_bytes()),
+                    "Incomplete SYLT timestamp"
+                );
+            }
+            *f = frame::Frame::with_content("SYLT", frame::Content::Unknown(raw));
+        }
+    }
+    tag.write_to_path(path, version)?;
+    if !expected.is_empty() {
+        ensure!(
+            id3::Tag::read_from_path(path)?
+                .synchronised_lyrics()
+                .eq(expected.iter()),
+            "Synchronized lyrics changed during save"
+        );
+    }
     Ok(())
 }
