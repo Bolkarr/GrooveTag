@@ -40,6 +40,8 @@ pub struct Job {
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Undo {
+    #[serde(default)]
+    sidecar: Option<integrity::Hash>,
     backup_stamp: [u64; 4],
     #[serde(default)]
     original_hash: Option<integrity::Hash>,
@@ -277,10 +279,77 @@ pub fn mask(
     }
 }
 
+pub fn lrc_move(j: &Job) -> Result<Option<(PathBuf, PathBuf)>> {
+    if j.song.path == j.dest {
+        return Ok(None);
+    }
+    let from = j.song.path.with_extension("lrc");
+    let to = j.dest.with_extension("lrc");
+    if from == to {
+        return Ok(None);
+    }
+    ensure!(
+        !to.try_exists()?,
+        "Lyrics already exist at {}",
+        to.display()
+    );
+    if !from.try_exists()? {
+        return Ok(None);
+    }
+    stamp(&from)?;
+    for file in from.parent().context("Missing lyrics folder")?.read_dir()? {
+        let p = file?.path();
+        ensure!(
+            p == j.song.path || !music_path(&p) || p.file_stem() != from.file_stem(),
+            "Multiple tracks share {}",
+            from.display()
+        );
+    }
+    Ok(Some((from, to)))
+}
+fn with_lrc(
+    from: &Path,
+    to: &Path,
+    expected: integrity::Hash,
+    install: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    stamp(from)?;
+    ensure!(
+        integrity::digest(from)? == expected,
+        "Lyrics changed since saving"
+    );
+    renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE)
+        .context("Could not move timed lyrics")?;
+    if let Err(e) = (|| {
+        ensure!(
+            integrity::digest(to)? == expected,
+            "Lyrics checksum mismatch"
+        );
+        install()
+    })() {
+        renameat_with(CWD, to, CWD, from, RenameFlags::NOREPLACE).with_context(|| {
+            format!(
+                "Could not roll back lyrics. Recover {} manually. {e}",
+                to.display()
+            )
+        })?;
+        return Err(e);
+    }
+    Ok(())
+}
 pub fn validate(root: &Path, jobs: &[Job]) -> Result<()> {
     let mut seen = HashSet::new();
     ensure!(!jobs.is_empty(), "Select files and make a change first");
+    let mut timed = HashSet::new();
+    let mut stems = std::collections::HashMap::new();
     for job in jobs {
+        *stems
+            .entry(job.dest.with_extension("lrc"))
+            .or_insert(0usize) += 1;
+        if let Some((_, dest)) = lrc_move(job)? {
+            ensure!(timed.insert(dest), "Duplicate lyrics destination");
+        }
         let d = &job.dest;
         ensure!(
             stamp(&job.song.path)? == job.song.version,
@@ -300,6 +369,10 @@ pub fn validate(root: &Path, jobs: &[Job]) -> Result<()> {
             }
         }
     }
+    ensure!(
+        timed.iter().all(|p| stems.get(p) == Some(&1)),
+        "Multiple output tracks would share timed lyrics"
+    );
     Ok(())
 }
 pub fn apply(root: &Path, j: &Job, cover: Option<&[u8]>) -> Result<Undo> {
@@ -463,8 +536,17 @@ pub fn apply_progress(
     );
     validate(root, std::slice::from_ref(j))?;
     step(4);
-    integrity::install(&stage, src, &j.dest, verified)?;
+    let install = || integrity::install(&stage, src, &j.dest, verified);
+    let sidecar = if let Some((from, to)) = lrc_move(j)? {
+        let hash = integrity::digest(&from)?;
+        with_lrc(&from, &to, hash, install)?;
+        Some(hash)
+    } else {
+        install()?;
+        None
+    };
     Ok(Undo {
+        sidecar,
         original: src.clone(),
         dest: j.dest.clone(),
         backup_stamp,
@@ -520,6 +602,16 @@ impl Undo {
             stamp(&self.dest)? == self.version && stamp(&self.backup)? == self.backup_stamp,
             "Files changed during restore"
         );
-        integrity::install(&path, &self.dest, &self.original, hash)
+        let install = || integrity::install(&path, &self.dest, &self.original, hash);
+        if let Some(expected) = self.sidecar {
+            with_lrc(
+                &self.dest.with_extension("lrc"),
+                &self.original.with_extension("lrc"),
+                expected,
+                install,
+            )
+        } else {
+            install()
+        }
     }
 }

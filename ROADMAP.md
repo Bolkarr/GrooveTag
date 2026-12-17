@@ -186,3 +186,7 @@ Parallel online writes, automatic cleanup after complete verification, artwork c
 ## v1.4.4-rc.1
 
 Select entire folder branches in the track list and edit common metadata across a collection. See the collection example in GUIDE.md.
+
+## v1.5.0-rc.1
+
+Timed LRC editing, scrolling playback preview, offsets, reviewed batch searches, rename and Undo support, and JSON Lines cleanup previews. F9 centers on its parent and the AppImage manages rollback retention. Future work includes native ID3 SYLT writing, saved searches and watched-folder proposals.

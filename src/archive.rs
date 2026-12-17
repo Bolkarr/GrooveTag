@@ -474,3 +474,40 @@ fn interrupted_batch() -> Result<()> {
     }
     Ok(())
 }
+
+// The automation interface deliberately exposes only the same read-only preview as Archive tools.
+pub fn preview_cli() -> Result<()> {
+    let args: Vec<_> = std::env::args_os().skip(2).collect();
+    ensure!(
+        args.len() == 3,
+        "Usage: groovetag --preview-rules FOLDER FIELD RULES.txt"
+    );
+    let root = PathBuf::from(&args[0]).canonicalize()?;
+    let k = LABEL
+        .iter()
+        .position(|v| v.eq_ignore_ascii_case(&args[1].to_string_lossy()))
+        .context("Unknown tag field")?;
+    let rules = fs::read_to_string(&args[2])?;
+    cleanup("", &rules)?;
+    let mut songs = vec![];
+    let mut skipped = 0;
+    scan(&root, true, &mut songs, &mut skipped, &|_, _| true)?;
+    songs.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut stdout = std::io::stdout().lock();
+    for s in songs {
+        let before = &s.tags[k];
+        let after = cleanup(before, &rules)?;
+        if *before != after {
+            serde_json::to_writer(
+                &mut stdout,
+                &serde_json::json!({"path":s.path,"field":LABEL[k],"before":before,"after":after}),
+            )?;
+            writeln!(stdout)?;
+        }
+    }
+    ensure!(
+        skipped == 0,
+        "Skipped {skipped} unreadable entries. Preview is incomplete."
+    );
+    Ok(())
+}

@@ -14,6 +14,7 @@ pub struct Updater {
     installed_hash: Option<[u8; 32]>,
     pub status: String,
     pub installed: bool,
+    pub running: Option<(PathBuf, [u8; 32])>,
     path: Option<PathBuf>,
     filename_notice: String,
 }
@@ -111,9 +112,7 @@ fn install(
         digest(backup.path())? == original,
         "Current AppImage changed"
     );
-    let mut previous = path.as_os_str().to_owned();
-    previous.push(format!(".{}.bak", env!("CARGO_PKG_VERSION")));
-    let previous = PathBuf::from(previous);
+    let previous = rollback_path(path, env!("CARGO_PKG_VERSION"), &original);
     if previous.try_exists()? {
         ensure!(
             previous.symlink_metadata()?.is_file() && digest(&previous)? == original,
@@ -130,6 +129,9 @@ fn install(
     );
     tmp.persist(path)?;
     folder.sync_all()?;
+    if let Err(err) = prune(path, &Version::parse(env!("CARGO_PKG_VERSION"))?, true) {
+        eprintln!("Earlier rollback retained: {err}");
+    }
     Ok(())
 }
 #[cfg(test)]
@@ -195,7 +197,107 @@ fn correct(path: &Path, current: &Version) -> Result<Option<PathBuf>> {
     )?;
     Ok(Some(dest))
 }
+fn hex(hash: &[u8; 32]) -> String {
+    hash.iter().map(|b| format!("{b:02x}")).collect()
+}
+fn rollback_path(image: &Path, version: &str, hash: &[u8; 32]) -> PathBuf {
+    let mut name = image.as_os_str().to_owned();
+    name.push(format!(".{version}.{}.bak", hex(hash)));
+    name.into()
+}
+// Only manage authenticated legacy binaries and digest-bound rollback names for this installation.
+fn prune(image: &Path, current: &Version, clean: bool) -> Result<()> {
+    let dir = image.parent().context("No AppImage folder")?;
+    let Some(name) = image.file_name().and_then(|n| n.to_str()) else {
+        return Ok(());
+    };
+    if name.ends_with(".bak") {
+        return Ok(());
+    }
+    let standard = name == format!("GrooveTag-{current}-x86_64.AppImage");
+    let mut owned = vec![];
+    for file in dir.read_dir()? {
+        let file = file?;
+        let path = file.path();
+        let Some(leaf) = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.strip_suffix(".bak"))
+        else {
+            continue;
+        };
+        let suffix = if standard {
+            let Some((v, s)) = leaf
+                .strip_prefix("GrooveTag-")
+                .and_then(|s| s.split_once("-x86_64.AppImage."))
+            else {
+                continue;
+            };
+            if !s.starts_with(&format!("{v}.")) && s != v {
+                continue;
+            }
+            s
+        } else {
+            let Some(s) = leaf.strip_prefix(name).and_then(|s| s.strip_prefix('.')) else {
+                continue;
+            };
+            s
+        };
+        let (version, expected) =
+            if let Some((v, h)) = suffix.rsplit_once('.').filter(|(_, h)| h.len() == 64) {
+                (v, h)
+            } else {
+                let Some((v, h)) = include_str!("legacy-images.tsv")
+                    .lines()
+                    .filter_map(|s| s.split_once('\t'))
+                    .find(|(v, _)| *v == suffix)
+                else {
+                    continue;
+                };
+                (v, h)
+            };
+        let Ok(v) = Version::parse(version) else {
+            continue;
+        };
+        if v >= *current {
+            continue;
+        }
+        let m = path.symlink_metadata()?;
+        if !m.is_file()
+            || m.nlink() != 1
+            || header(&path).is_err()
+            || hex(&digest(&path)?) != expected
+        {
+            continue;
+        }
+        owned.push((v, path, m.ino()));
+    }
+    owned.sort();
+    for (_, p, ino) in owned.into_iter().rev().skip(usize::from(!clean)) {
+        if p.symlink_metadata()?.ino() == ino {
+            fs::remove_file(p)?;
+        }
+    }
+    Ok(())
+}
 impl Updater {
+    pub fn startup(&mut self, prefs: &mut Prefs) {
+        let Some(path) = self.path.clone().or_else(image) else {
+            return;
+        };
+        let Ok(hash) = digest(&path) else { return };
+        let id = (path.clone(), hash);
+        let clean = prefs.clean_image.as_ref() == Some(&id);
+        self.running = Some(id);
+        if let Err(e) = prune(
+            &path,
+            &Version::parse(env!("CARGO_PKG_VERSION")).unwrap(),
+            clean,
+        ) {
+            self.filename_notice = format!("Backup cleanup failed • {e}");
+        }
+    }
+
     pub fn correct_filename(&mut self) {
         let Some(path) = image() else { return };
         match correct(&path, &Version::parse(env!("CARGO_PKG_VERSION")).unwrap()) {
@@ -321,10 +423,11 @@ mod tests {
                 r?;
                 assert_eq!(fs::read(&p)?, new);
                 assert_eq!(
-                    fs::read(
-                        d.path()
-                            .join(format!("test.AppImage.{}.bak", env!("CARGO_PKG_VERSION")))
-                    )?,
+                    fs::read(rollback_path(
+                        &p,
+                        env!("CARGO_PKG_VERSION"),
+                        &sha2::Sha256::digest(old).into()
+                    ))?,
                     old
                 );
             }
@@ -388,5 +491,39 @@ fn restart_rechecks_image_and_passes_album_folder() -> Result<()> {
     assert!(root.join("started").exists());
     fs::write(path, "changed")?;
     assert!(updater.restart(&root).is_err());
+    Ok(())
+}
+
+#[test]
+fn rollback_lifecycle() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let image = tmp.path().join("GrooveTag-1.5.0-x86_64.AppImage");
+    let data = b"\x7fELF0000AI\x02old";
+    let hash = sha2::Sha256::digest(data).into();
+    let old = rollback_path(
+        &tmp.path().join("GrooveTag-1.3.0-x86_64.AppImage"),
+        "1.3.0",
+        &hash,
+    );
+    let last = rollback_path(
+        &tmp.path().join("GrooveTag-1.4.0-x86_64.AppImage"),
+        "1.4.0",
+        &hash,
+    );
+    let other = rollback_path(&image, "1.0.0", &hash);
+    for path in [&image, &old, &last, &other] {
+        fs::write(path, data)?;
+    }
+    let user = tmp
+        .path()
+        .join("GrooveTag-1.4.4-rc.1-x86_64.AppImage.1.4.4-rc.1.bak");
+    fs::write(&user, data)?;
+    let v = Version::parse("1.5.0")?;
+    prune(&image, &v, false)?;
+    assert!(!old.exists() && last.exists());
+    prune(&image, &v, false)?;
+    assert!(last.exists());
+    prune(&image, &v, true)?;
+    assert!(!last.exists() && user.exists() && image.exists() && other.exists());
     Ok(())
 }

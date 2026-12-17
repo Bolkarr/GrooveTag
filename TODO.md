@@ -48,14 +48,14 @@ Alpha 1 also brings forward editor work from #3 and artwork work from #4. It add
 - [x] Make Tag Editor, Mask Editor, review and restore dialogs movable within the main window.
 - [x] Click a header divider once to size the column to its left using all matching rows. Retain manual drag.
 - [x] Search LRCLIB for one song, compare recordings, stage plain lyrics and export karaoke timing as a matching LRC without overwriting existing files.
-- [ ] Add timed scrolling preview, offset adjustment and reviewed batch lyric lookup. Include LRC in sidecar rename planning.
+- [x] Add timed scrolling preview, offset adjustment and reviewed batch lyric lookup. Include LRC in sidecar rename planning.
 - [x] Support focused and checked editing, title and path, Apply, Cancel with discard confirmation, Save and Previous and Save and Next with boundary states.
 - [ ] Prompt before closing the application with unsaved edits.
 - [ ] Add a read-only audio inspector with duration, bitrate, VBR, channel mode, sample rate, encoder, codec, MPEG version/layer and available CRC, copyright, private and original flags. Distinguish unknown from false.
 - [ ] Give each batch field explicit keep, replace and clear behavior. Show shared and mixed values. Add Select All, Select None, Clear All, Clear Selected and Copy from Focused File.
 - [ ] Provide inline table editing, multiline comments, genre and track selectors, mood choices, an unrated option, star ratings and a compilation checkbox.
 - [ ] Implement all five editor tabs using the field inventory in ROADMAP.md. Gate writes by format support and preserve unknown frames, multiple values and unrelated artwork.
-- [ ] Add multiline lyrics editing, text import/export, leading-space removal, clear and optional case changes.
+- [x] Add multiline lyrics editing, text import/export, leading-space removal, clear and optional case changes.
 - [ ] Support total tracks and discs independently of display padding. Show fractions such as 9/12 and 3/13 and sort by numeric position.
 - [ ] Copy tags to a clipboard, paste to one or all selected files, choose included fields and preview differences. Support arbitrary copy and swap between fields.
 - [ ] Add a previewed Remove Tag action for one or many tracks. Keep file deletion separate, with explicit confirmation and Linux Trash support where available.
@@ -219,3 +219,11 @@ See [the feature review](FEATURE-REVIEW.md) for further proposals and acceptance
 - [x] Expand, collapse and check folders with matching track counts.
 - [x] Keep sorting, filtering and range selection aligned with the file tree.
 - [x] Test a genre-only edit across artists, albums and discs.
+
+## 1.5.0 lyrics and automation
+
+- [x] Edit timed LRC, preview playback and save shifted copies.
+- [x] Review batch LRCLIB results and move matching lyrics on rename and Undo.
+- [x] Preview saved cleanup rules from the command line.
+- [x] Keep one verified updater backup through a clean session and center online lookup on GrooveTag.
+- [ ] Add native ID3 synchronized frames, saved searches and watched-folder proposals.

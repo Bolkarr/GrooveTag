@@ -685,3 +685,36 @@ fn release_scan_and_restart() -> Result<()> {
     assert!(!dest.exists());
     Ok(())
 }
+
+#[test]
+fn timed_rename_and_undo() -> Result<()> {
+    let d = tempfile::tempdir()?;
+    let old = d.path().join("song.flac");
+    let new = d.path().join("disc/new.flac");
+    assert!(Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=0.1"])
+        .arg(&old)
+        .status()?
+        .success());
+    let a = old.with_extension("lrc");
+    let b = new.with_extension("lrc");
+    let text = "[00:10.05]音楽";
+    std::fs::write(&a, text)?;
+    let song = read(&old)?;
+    let job = Job {
+        dest: new.clone(),
+        target: None,
+        tags: song.tags.clone(),
+        song,
+    };
+    let u = apply(d.path(), &job, None)?;
+    assert!(!a.exists() && new.exists());
+    assert_eq!(std::fs::read_to_string(&b)?, text);
+    u.restore()?;
+    assert!(old.exists() && !b.exists());
+    assert_eq!(std::fs::read_to_string(&a)?, text);
+    std::fs::write(&b, "existing")?;
+    assert!(lrc_move(&job).is_err());
+    assert_eq!(std::fs::read_to_string(&b)?, "existing");
+    Ok(())
+}

@@ -43,6 +43,7 @@ struct App {
     write_failure: Option<String>,
     player: media::Player,
     archive: archive::Archive,
+    batch_lrc: lyrics::Batch,
     root: PathBuf,
     address: String,
     browser: Browser,
@@ -793,6 +794,9 @@ impl App {
 }
 impl eframe::App for App {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        if !std::thread::panicking() {
+            self.browser.prefs.clean_image = self.updater.running.take();
+        }
         self.browser.prefs.undo = std::mem::take(&mut self.undo);
         if let Err(e) = self.browser.prefs.save() {
             eprintln!("Saving settings failed: {e}")
@@ -809,6 +813,7 @@ impl eframe::App for App {
         let modal = self.export_art.is_some()
             || self.write_failure.is_some()
             || self.writing.is_some()
+            || self.batch_lrc.open
             || self.archive.open
             || self.guide
             || self.converter.open
@@ -1030,6 +1035,7 @@ impl eframe::App for App {
         self.mapping_dialog(ctx);
         self.web_window(ctx);
         self.compare_window(ctx);
+        self.batch_lyrics(ctx);
         self.archive_dialog(ctx);
         self.media_dialog(ctx);
         self.conversion_dialog(ctx);
@@ -1091,6 +1097,8 @@ impl eframe::App for App {
                                 ui.separator();
                                 ui.strong(job.song.path.display().to_string());
 if let Some(v)=job.target{ui.label(format!("Convert to {v:?} • Private or incompatible frames may be lost"));}
+                                if job.dest!=job.song.path && job.song.path.with_extension("lrc").is_file(){
+ui.label(format!("Timed lyrics   {} → {}",job.song.path.with_extension("lrc").display(),job.dest.with_extension("lrc").display()));}
                                 if job.dest != job.song.path {
                                     ui.colored_label(
                                         accent(ui),
@@ -1151,6 +1159,16 @@ if let Some(v)=job.target{ui.label(format!("Convert to {v:?} • Private or inco
 fn main() -> eframe::Result {
     if std::env::args_os()
         .nth(1)
+        .is_some_and(|v| v == "--preview-rules")
+    {
+        if let Err(e) = archive::preview_cli() {
+            eprintln!("{e:#}");
+            std::process::exit(2);
+        }
+        return Ok(());
+    }
+    if std::env::args_os()
+        .nth(1)
         .is_some_and(|v| v == "--verify-archive")
     {
         std::process::exit(protection::cli().unwrap_or_else(|e| {
@@ -1207,6 +1225,7 @@ fn main() -> eframe::Result {
             a.undo = std::mem::take(&mut prefs.undo);
             a.browser.prefs = prefs;
             a.updater.correct_filename();
+            a.updater.startup(&mut a.browser.prefs);
             if a.browser.prefs.auto_update {
                 a.updater.start();
             }

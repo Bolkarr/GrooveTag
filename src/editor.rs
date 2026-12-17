@@ -111,13 +111,13 @@ impl App {
             self.enabled[10],
             TextEdit::multiline(&mut self.edits[10])
                 .hint_text(if self.mixed[10] { "Mixed values" } else { "" })
-                .desired_rows(7)
+                .desired_rows(4)
                 .desired_width(895.),
         );
         if self.songs.iter().filter(|s| s.selected).count() == 1 {
             self.lyrics_search(ui);
         } else {
-            ui.small("Open a single track to search LRCLIB and export timed lyrics.");
+            ui.small("Use Tools → Batch timed lyrics to review matches for checked files.");
         }
         ui.horizontal_wrapped(|ui| {
             if ui.button("Remove leading spaces").clicked() {
@@ -142,6 +142,19 @@ impl App {
                 if let Err(e) = export(&self.editor.lyrics_file, self.edits[10].as_bytes()) {
                     self.editor.error = e.to_string()
                 }
+            }
+            if ui.button("Sentence case").clicked() {
+                self.edits[10] = self.edits[10]
+                    .lines()
+                    .map(|line| {
+                        let mut c = line.chars();
+                        c.next()
+                            .map(|v| format!("{}{}", v.to_uppercase(), c.as_str().to_lowercase()))
+                            .unwrap_or_default()
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                self.enabled[10] = true;
             }
             if ui.button("Clear").clicked() {
                 self.edits[10].clear();

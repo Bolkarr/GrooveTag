@@ -30,7 +30,7 @@ For a file named 02 - Café.flac, use Shift+F4 with %6 - %2 to extract track and
 
 ## Online lookup and artwork
 
-Check the files you want to update, then press F9. The search window requests a position centered on GrooveTag. Some Linux window managers control placement themselves. Every field and the cover start unchecked.
+Check the files you want to update, then press F9. The search window centers on GrooveTag when it opens. On Wayland without global coordinates, the window appears inside GrooveTag. Some window managers control placement. Every field and the cover start unchecked.
 
 1. Search by artist and album. Clear the year to find reissues. The search terms go to the selected provider.
 2. Choose an edition and load its tracks. Drag the horizontal grip to make the track list taller. Drag the vertical grip to adjust the track list width. Select a track to compare **Current file** and **Online release**. The online title is editable. Hover over long values to read them. **Show all local fields** includes the rest of the 77 editor fields for reference.
@@ -44,6 +44,20 @@ Scroll below the tags to compare both images, dimensions and sizes. On the main 
 F9 and To files use up to four workers based on CPU availability. Stop prevents new jobs and allows active jobs to finish. A fully verified batch removes its own temporary originals and journal, so Undo cannot restore that batch. Other recovery data stays in place. After refresh the checked tracks and focused image reflect the saved files.
 
 For lyrics, open F5 and choose Lyrics. Check artist and title before searching. Export timed lyrics to an LRC file for karaoke. Sidecar exports are separate from tag undo.
+
+## Timed lyrics and automation
+
+**F5 → Lyrics** opens the single-track editor. **Open matching LRC** loads a UTF-8 file with the song’s stem and the lowercase .lrc extension. Alternatively search LRCLIB and choose **Edit timing**. Edit timestamps such as `[00:12.500]` alongside the lyrics. Multiple timestamps on a line are supported. **Play from start** launches FFplay and highlights the current line using elapsed time. Device startup latency may affect the preview. Click a line to stop and inspect its time. A positive shift in milliseconds delays the lyrics. **Save timed copy** writes song.lrc or song.edited.lrc when song.lrc already exists. Existing files are protected. Apply handles embedded plain lyrics separately. ID3 SYLT is read-only.
+
+Check songs and choose **Tools → Batch timed lyrics**. Search sends artist and title to LRCLIB. GrooveTag requires matching names and duration within three seconds, and favors the same album. Select a result to inspect its text. Check the ones you want to save. Stop cancels remaining searches after any request already in flight. LRC exports are separate from audio edits.
+
+When renaming, review the matching LRC path. A same-stem .lrc moves with its track and follows Undo. Conflicts or shared source stems block the move. Keep independent backups and avoid concurrent changes. A power failure between the two moves may require manually reuniting the files.
+
+For read-only automation, save rules in Archive tools and run the following command. It prints one JSON object per changed track and returns exit code 2 for errors or incomplete scans. No files are modified.
+
+    groovetag --preview-rules "$HOME/Music" Genre rules.txt
+
+Rules run top to bottom. For example, put `trim`, `spaces` and `country=>Country` on separate lines. Inspect the output before applying rules in Archive tools.
 
 ## Archive and playback
 
@@ -77,7 +91,7 @@ FFprobe checks the actual codec. FLAC, ALAC, APE and selected integer PCM source
 
 Starting with RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
 
-Choose **Restart now** in the status bar after an AppImage update to reopen the current folder. Finish active work first. On launch, GrooveTag corrects an older standard GrooveTag-VERSION-x86_64.AppImage name to match the running release. Custom names are preserved. Existing destinations are never replaced. Check Help for the running version and any naming error. Update shortcuts that refer to an old path, or use a stable custom name such as GrooveTag.AppImage. The old executable is saved beside it with its version and a .bak suffix. To roll back, disable automatic updates, exit normally, and launch the backup. Keep the executable in a writable folder. Never start an untrusted download.
+Choose **Restart now** in the status bar after an AppImage update to reopen the current folder. Finish active work first. On launch, GrooveTag corrects an older standard GrooveTag-VERSION-x86_64.AppImage name to match the running release. Custom names are preserved. Existing destinations are never replaced. Check Help for the running version and any naming error. Update shortcuts that refer to an old path, or use a stable custom name such as GrooveTag.AppImage. The updater keeps the most recent recognized AppImage backup beside the executable. After the updated build exits normally, the next launch of that same build and path removes the backup. A crash before the first clean exit leaves the backup in place. Linked, modified and unrecognized backup files are left alone. This policy does not remove music recovery files. To roll back, disable updates and copy the backup to a new executable AppImage name before the second launch. Keep the executable in a writable folder. Never start an untrusted download.
 
 ## Conversion verification
 

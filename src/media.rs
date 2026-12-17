@@ -79,6 +79,15 @@ fn info(path: &Path) -> String {
     )
 }
 impl Player {
+    pub fn start_lyrics(&mut self, path: &Path) -> Result<()> {
+        self.queue = vec![path.to_owned()];
+        self.play(0);
+        ensure!(self.running(), "{}", self.notice);
+        Ok(())
+    }
+    pub fn running(&self) -> bool {
+        self.child.is_some()
+    }
     pub(crate) fn stop(&mut self) {
         self.paused = false;
         if let Some(mut c) = self.child.take() {

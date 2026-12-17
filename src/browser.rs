@@ -36,6 +36,7 @@ const TAG: [usize; 16] = [0, 0, 2, 1, 3, 4, 5, 0, 0, 0, 6, 7, 8, 9, 0, 0];
 #[serde(default)]
 pub struct Prefs {
     pub auto_update: bool,
+    pub clean_image: Option<(PathBuf, [u8; 32])>,
     pub undo: Vec<Undo>,
     pub exports: std::collections::BTreeMap<String, convert::Profile>,
     pub profiles: [std::collections::BTreeMap<String, String>; 2],
@@ -61,6 +62,7 @@ impl Default for Prefs {
         Self {
             undo: vec![],
             auto_update: true,
+            clean_image: None,
             exports: Default::default(),
             profiles: Default::default(),
             history: Default::default(),
@@ -1235,6 +1237,10 @@ impl App {
                 ui.label("Right-click a track to move it.");
             });
             ui.menu_button("Tools", |ui| {
+                if ui.button("Batch timed lyrics…").clicked() {
+                    self.batch_lrc.open = true;
+                    ui.close_menu();
+                }
                 if ui
                     .add_enabled(!self.scanning(), Button::new("Identify tracks    F10"))
                     .clicked()

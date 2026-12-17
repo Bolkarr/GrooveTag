@@ -46,6 +46,7 @@ pub struct Web {
     side: f32,
     local_cover: Option<(PathBuf, Option<TextureHandle>)>,
     origin: Option<Pos2>,
+    placed: bool,
     expanded: bool,
     fields: [bool; matching::IMPORT.len()],
     load_after: bool,
@@ -562,6 +563,19 @@ impl Web {
                     });
             });
         });
+    }
+    fn cover_detail(&mut self, ctx: &eg::Context) {
+        let modal = eg::Modal::new(Id::new("cover-detail")).show(ctx, |ui| {
+            preview(
+                ui,
+                self.picture.as_ref().map(|p| &p.1),
+                ctx.screen_rect().height().min(600.) - 85.,
+            );
+            ui.button("Close").clicked()
+        });
+        if modal.inner || modal.should_close() {
+            self.zoom = false;
+        }
     }
     fn ui(&mut self, ui: &mut Ui) {
         if self.saving {
@@ -1186,6 +1200,19 @@ impl App {
         web.staged = plan.cover;
         Ok(())
     }
+    fn web_progress(&self, ui: &mut Ui, web: &mut Web) {
+        if let Some(b) = &self.writing {
+            ui.heading(format!("{} of {} verified", b.completed, b.total));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        } else {
+            ui.heading(&self.status);
+        }
+        self.progress_rows(ui, ui.available_height() - 55.);
+        if self.writing.is_none() && ui.button("Close").clicked() {
+            web.close = true;
+        }
+    }
     pub fn web_window(&mut self, ctx: &eg::Context) {
         let Some(mut web) = self.web.take() else {
             return;
@@ -1202,73 +1229,99 @@ impl App {
         } else {
             title
         };
-        let size = vec2(1150., 705.);
-        let mut builder = ViewportBuilder::default()
-            .with_title(&title)
-            .with_inner_size(size)
-            .with_min_inner_size([870., 550.])
-            .with_resizable(true);
-        if web.origin.is_none() {
-            web.origin = ctx.input(|i| i.viewport().inner_rect.map(|r| r.center() - size / 2.));
-        }
-        if let Some(pos) = web.origin {
-            builder = builder.with_position(pos);
-        }
-        ctx.show_viewport_immediate(
-            ViewportId::from_hash_of("online-lookup"),
-            builder,
-            |child, class| {
+        let parent = ctx.input(|i| i.viewport().outer_rect.or(i.viewport().inner_rect));
+        let size = vec2(1150., 705.)
+            .min(ctx.screen_rect().size() - vec2(20., 42.))
+            .max(vec2(870., 550.));
+        if parent.is_none() && std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            // Wayland does not expose global window positions. Center inside the parent instead.
+            let mut visible = true;
+            let mut win = Window::new(&title)
+                .id(Id::new("online-local"))
+                .default_size(size)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .vscroll(true);
+            if self.writing.is_none() {
+                win = win.open(&mut visible);
+            }
+            win.show(ctx, |ui| {
+                ui.set_min_width(size.x.min(870.));
                 if web.saving {
-                    CentralPanel::default().show(child, |ui| {
-                        if let Some(b) = &self.writing {
-                            child.send_viewport_cmd(ViewportCommand::CancelClose);
-                            ui.heading(format!("{} of {} verified", b.completed, b.total));
-                            self.progress_rows(ui, ui.available_height() - 55.);
-                            ctx.request_repaint_after(std::time::Duration::from_millis(100));
-                        } else {
-                            ui.heading(&self.status);
-                            self.progress_rows(ui, ui.available_height() - 55.);
-                            if ui.button("Close").clicked()
-                                || child.input(|i| i.viewport().close_requested())
-                            {
+                    self.web_progress(ui, &mut web);
+                } else {
+                    web.ui(ui);
+                }
+            });
+            if self.writing.is_none()
+                && (!visible || (!web.zoom && ctx.input(|i| i.key_pressed(Key::Escape))))
+            {
+                web.close = true;
+            }
+            if web.zoom {
+                web.cover_detail(ctx);
+            }
+        } else {
+            let mut builder = ViewportBuilder::default()
+                .with_title(&title)
+                .with_inner_size(size)
+                .with_min_inner_size([870., 550.])
+                .with_resizable(true);
+            if web.origin.is_none() {
+                web.origin = parent.map(|r| r.center() - size / 2.);
+            }
+            if let Some(pos) = web.origin {
+                builder = builder.with_position(pos);
+            }
+            ctx.show_viewport_immediate(
+                ViewportId::from_hash_of("online-lookup"),
+                builder,
+                |child, class| {
+                    // Correct window-manager placement once after native decorations are measured.
+                    if !web.placed && class != ViewportClass::Embedded {
+                        if let (Some(parent), Some(actual)) =
+                            (parent, child.input(|i| i.viewport().outer_rect))
+                        {
+                            let pos = parent.center() - actual.size() / 2.;
+                            web.origin = Some(pos);
+                            child.send_viewport_cmd(ViewportCommand::OuterPosition(pos));
+                            web.placed = true;
+                        }
+                    }
+                    if web.saving {
+                        CentralPanel::default().show(child, |ui| {
+                            self.web_progress(ui, &mut web);
+                            if self.writing.is_some() {
+                                child.send_viewport_cmd(ViewportCommand::CancelClose);
+                                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                            } else if child.input(|i| i.viewport().close_requested()) {
                                 web.close = true;
                             }
-                        }
-                    });
-                    return;
-                }
-                if child.input(|i| {
-                    (!web.zoom && i.key_pressed(Key::Escape)) || i.viewport().close_requested()
-                }) {
-                    web.close = true;
-                    return;
-                }
-                if class == ViewportClass::Embedded {
-                    Window::new(&title)
-                        .default_size([990., 610.])
-                        .show(child, |ui| web.ui(ui));
-                } else {
-                    CentralPanel::default().show(child, |ui| {
-                        ScrollArea::vertical()
-                            .id_salt("online-content")
-                            .show(ui, |ui| web.ui(ui));
-                    });
-                }
-                if web.zoom {
-                    let modal = eg::Modal::new(Id::new("cover-detail")).show(child, |ui| {
-                        preview(
-                            ui,
-                            web.picture.as_ref().map(|p| &p.1),
-                            child.screen_rect().height().min(600.) - 85.,
-                        );
-                        ui.button("Close").clicked()
-                    });
-                    if modal.inner || modal.should_close() {
-                        web.zoom = false;
+                        });
+                        return;
                     }
-                }
-            },
-        );
+                    if child.input(|i| {
+                        (!web.zoom && i.key_pressed(Key::Escape)) || i.viewport().close_requested()
+                    }) {
+                        web.close = true;
+                        return;
+                    }
+                    if class == ViewportClass::Embedded {
+                        Window::new(&title)
+                            .default_size([990., 610.])
+                            .show(child, |ui| web.ui(ui));
+                    } else {
+                        CentralPanel::default().show(child, |ui| {
+                            ScrollArea::vertical()
+                                .id_salt("online-content")
+                                .show(ui, |ui| web.ui(ui));
+                        });
+                    }
+                    if web.zoom {
+                        web.cover_detail(child);
+                    }
+                },
+            );
+        }
         if web.accept && !web.close {
             web.accept = false;
             if web.audit {
