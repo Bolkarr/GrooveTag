@@ -19,10 +19,13 @@ use std::{
 };
 use ItemKey::*;
 
+pub mod cache;
 mod metadata;
 pub use metadata::*;
 #[derive(Clone, Debug)]
 pub struct Song {
+    pub(crate) search: Option<std::sync::Arc<str>>,
+    cached: bool,
     pub path: PathBuf,
     pub tags: Fields,
     pub selected: bool,
@@ -52,7 +55,9 @@ pub struct Undo {
 }
 
 pub(crate) fn stamp(p: &Path) -> Result<[u64; 4]> {
-    let m = p.symlink_metadata()?;
+    file_stamp(&p.symlink_metadata()?)
+}
+fn file_stamp(m: &fs::Metadata) -> Result<[u64; 4]> {
     ensure!(m.is_file() && m.nlink() == 1, "Linked files are skipped");
     Ok([m.ino(), m.len(), m.ctime() as _, m.ctime_nsec() as _])
 }
@@ -88,6 +93,8 @@ pub fn read(p: &Path) -> Result<Song> {
     let tag = f.primary_tag().or_else(|| f.first_tag());
     let tags = read_fields(p, tag)?;
     Ok(Song {
+        search: None,
+        cached: false,
         path: p.into(),
         tags,
         selected: false,
@@ -131,34 +138,67 @@ pub fn scan(
     skipped: &mut usize,
     progress: &impl Fn(usize, usize) -> bool,
 ) -> Result<()> {
+    let count = std::cell::Cell::new(songs.len());
+    walk(
+        root,
+        recursive,
+        skipped,
+        &|n| progress(count.get(), n),
+        &mut |path| {
+            songs.push(read(&path)?);
+            count.set(songs.len());
+            Ok(())
+        },
+    )
+}
+fn walk(
+    root: &Path,
+    recursive: bool,
+    skipped: &mut usize,
+    active: &impl Fn(usize) -> bool,
+    visit: &mut impl FnMut(PathBuf) -> Result<()>,
+) -> Result<()> {
     for entry in root.read_dir()? {
-        if !progress(songs.len(), *skipped) {
-            anyhow::bail!("Scan cancelled")
-        }
+        ensure!(active(*skipped), "Scan cancelled");
         let Ok(e) = entry else {
             *skipped += 1;
             continue;
         };
-        let path = e.path();
         let Ok(kind) = e.file_type() else {
             *skipped += 1;
             continue;
         };
         if kind.is_dir() && recursive && !e.file_name().to_string_lossy().starts_with('.') {
-            if scan(&path, true, songs, skipped, progress).is_err() {
-                ensure!(progress(songs.len(), *skipped), "Scan cancelled");
-                *skipped += 1
+            if walk(&e.path(), true, skipped, active, visit).is_err() {
+                ensure!(active(*skipped), "Scan cancelled");
+                *skipped += 1;
             }
-        } else if kind.is_file() && music_path(&path) {
-            match read(&path) {
-                Ok(s) => songs.push(s),
-                Err(_) => *skipped += 1,
-            }
+        } else if kind.is_file() && music_path(&e.path()) && visit(e.path()).is_err() {
+            *skipped += 1;
         }
     }
     Ok(())
 }
-
+impl Song {
+    #[cfg(test)]
+    pub fn was_cached(&self) -> bool {
+        self.cached
+    }
+    pub fn index_search(&mut self) {
+        let path = self.path.to_string_lossy();
+        if path.len() + self.tags[..10].iter().map(String::len).sum::<usize>() > 4096 {
+            return;
+        }
+        let mut key = path.to_lowercase();
+        for v in &self.tags[..10] {
+            if !v.is_empty() {
+                key.push('\0');
+                key.push_str(&v.to_lowercase());
+            }
+        }
+        self.search = Some(key.into());
+    }
+}
 pub fn mask(
     song: &Song,
     pattern: &str,
@@ -442,6 +482,10 @@ fn apply_inner(
         integrity::digest(src)? == original,
         "Backup verification failed"
     );
+    if j.song.cached {
+        let fresh = read(&backup)?;
+        ensure!(fresh.tags==j.song.tags && fresh.art==j.song.art && fresh.secs==j.song.secs && fresh.bitrate==j.song.bitrate,"Cached information differs from the verified backup. Disable metadata caching and refresh.");
+    }
     let backup_stamp = stamp(&backup)?;
     step(2);
     let parent = j.dest.parent().unwrap();

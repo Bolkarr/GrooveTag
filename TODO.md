@@ -2,7 +2,7 @@
 
 Checked items are available in a public prerelease. Open items are proposed work. See [release history](CHANGELOG.md) and [milestone goals](ROADMAP.md).
 
-## Available through 1.8 RC 1
+## Available through 1.9 RC 1
 
 - [x] Browse recursive folders, select branches, filter files and resize columns.
 - [x] Edit checked tags, import and rename by mask, embed artwork and inspect legacy ID3.
@@ -16,6 +16,16 @@ Checked items are available in a public prerelease. Open items are proposed work
 
 - [x] Consolidate development on main and preserve release history.
 - [x] Test concurrent disk space estimates, late cancellation and changes to files or journals before cleanup.
+
+## 1.9 performance
+
+- [x] Measure generated cold, warm and incremental scans and filter 100,000 rows in CI.
+- [x] Verify cache invalidation, corrupt database fallback, cancellation, linked file skipping and byte-identical Undo.
+- [x] Test thumbnail reuse, replacement and disabling. Reuse unfiltered folder projections while retaining live selections.
+- [ ] Measure startup, idle CPU, scrolling and memory on representative desktops.
+- [ ] Compare scan worker settings on slow storage and large mixed libraries.
+
+See the [2.0–2.5 plan](ROADMAP.md#planned-releases) for the next engineering priorities.
 
 ## Stable release checks
 

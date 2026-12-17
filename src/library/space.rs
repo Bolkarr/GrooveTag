@@ -86,6 +86,8 @@ fn low_space_blocks_before_backup() -> Result<()> {
     let p = dir.path().join("song.mp3");
     fs::write(&p, b"unchanged")?;
     let song = Song {
+        search: None,
+        cached: false,
         path: p.clone(),
         version: stamp(&p)?,
         bytes: 1 << 20,

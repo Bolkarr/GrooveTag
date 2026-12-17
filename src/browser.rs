@@ -35,6 +35,9 @@ const TAG: [usize; 16] = [0, 0, 2, 1, 3, 4, 5, 0, 0, 0, 6, 7, 8, 9, 0, 0];
 #[derive(Deserialize, Serialize)]
 #[serde(default)]
 pub struct Prefs {
+    cache_enabled: bool,
+    scan_workers: usize,
+    art_mb: usize,
     searches: Vec<(usize, String)>,
     pub auto_update: bool,
     pub clean_image: Option<(PathBuf, [u8; 32])>,
@@ -61,6 +64,9 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            cache_enabled: true,
+            scan_workers: convert::cpu_count().min(4),
+            art_mb: 24,
             searches: vec![],
             undo: vec![],
             auto_update: true,
@@ -132,7 +138,7 @@ struct Worker {
     stop: Arc<AtomicBool>,
     found: Arc<AtomicUsize>,
     skipped: Arc<AtomicUsize>,
-    result: Receiver<Result<(Vec<Song>, usize)>>,
+    result: Receiver<Result<(Vec<Song>, usize, usize)>>,
     root: PathBuf,
 }
 impl Drop for Worker {
@@ -142,6 +148,9 @@ impl Drop for Worker {
 }
 #[derive(Default)]
 pub struct Browser {
+    projection: Option<Arc<(Vec<usize>, Vec<TreeRow>)>>,
+    clearing: Option<Receiver<Result<()>>>,
+    thumbnails: std::collections::VecDeque<(PathBuf, [u64; 4], TextureHandle)>,
     pub watch: watch::Watch,
     pub prefs: Prefs,
     worker: Option<Worker>,
@@ -284,22 +293,29 @@ impl App {
             worker.found.clone(),
             worker.skipped.clone(),
         );
+        let cache = if self.browser.prefs.cache_enabled && self.browser.clearing.is_none() {
+            library::cache::location()
+        } else {
+            None
+        };
+        let workers = self
+            .browser
+            .prefs
+            .scan_workers
+            .clamp(1, convert::cpu_count().min(8));
         std::thread::spawn(move || {
-            let mut songs = vec![];
-            let mut skipped = 0;
-            let result = scan(&root, true, &mut songs, &mut skipped, &|n, e| {
+            let result = library::cache::browse(&root, cache.as_deref(), workers, &stop, |n, e| {
                 found.store(n, Ordering::Relaxed);
                 errors.store(e, Ordering::Relaxed);
-                !stop.load(Ordering::Relaxed)
             })
-            .map(|_| {
+            .map(|(mut songs, skipped, hits)| {
                 songs.sort_by(|a, b| {
                     a.path
                         .parent()
                         .cmp(&b.path.parent())
                         .then_with(|| a.path.cmp(&b.path))
                 });
-                (songs, skipped)
+                (songs, skipped, hits)
             });
             let _ = tx.send(result);
         });
@@ -315,6 +331,21 @@ impl App {
         self.status = "Scan cancelled".into()
     }
     pub fn finish_scan(&mut self, ctx: &eg::Context) {
+        if let Some(rx) = &self.browser.clearing {
+            match rx.try_recv() {
+                Ok(r) => {
+                    self.status = match r {
+                        Ok(()) => "Metadata cache cleared".into(),
+                        Err(e) => format!("Cache clear failed • {e}"),
+                    };
+                    self.browser.clearing = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(100))
+                }
+                Err(_) => self.browser.clearing = None,
+            }
+        }
         let Some(w) = self.browser.worker.as_ref() else {
             return;
         };
@@ -328,7 +359,7 @@ impl App {
         };
         let w = self.browser.worker.take().unwrap();
         match reply {
-            Ok((songs, skipped)) => {
+            Ok((songs, skipped, hits)) => {
                 let last = if self.browser.after_write {
                     Some(self.status.clone())
                 } else {
@@ -336,6 +367,9 @@ impl App {
                 };
                 let previous = self.browser.focus.clone();
                 self.install(w.root.clone(), songs, skipped);
+                if hits > 0 {
+                    self.status.push_str(&format!(" • {hits} cached"));
+                }
                 if last.is_some() {
                     if !self.recheck.is_empty() {
                         for song in &mut self.songs {
@@ -371,6 +405,7 @@ impl App {
     pub fn install(&mut self, root: PathBuf, songs: Vec<Song>, skipped: usize) {
         self.reset();
         self.filter.clear();
+        self.browser.projection = None;
         self.songs = songs;
         self.albums = Default::default();
         self.address = root.display().to_string();
@@ -524,6 +559,7 @@ impl App {
         self.browser.focus = Some(path);
     }
     pub fn sort_column(&mut self, k: usize, append: bool) {
+        self.browser.projection = None;
         let keys = &mut self.browser.sort;
         let old = keys.iter().position(|(key, _)| *key == k);
         let reverse = old.is_some_and(|i| !keys[i].1);
@@ -573,12 +609,16 @@ impl App {
                 checked.2 += 1
             }
         }
-        let hidden = checked.2
-            - self
-                .rows()
-                .iter()
-                .filter(|&&i| self.songs[i].selected)
-                .count();
+        let hidden = if self.unfiltered() || checked.2 == 0 {
+            0
+        } else {
+            checked.2
+                - self
+                    .rows()
+                    .iter()
+                    .filter(|&&i| self.songs[i].selected)
+                    .count()
+        };
         ui.strong(format!(
             "{} tracks   {}   {}",
             self.songs.len(),
@@ -940,12 +980,39 @@ impl App {
             let name=path.file_name().unwrap_or_default().to_string_lossy();
             let label=ui.add(Label::new(RichText::new(format!("{name}    {checked} / {} checked",rows.len())).strong()).truncate().sense(Sense::click())).on_hover_text(path.display().to_string());
             if toggle.clicked()||label.clicked(){
-                if folded{self.browser.folded.remove(path);}else{self.browser.folded.insert(path.to_owned());}
+                self.browser.projection=None;if folded{self.browser.folded.remove(path);}else{self.browser.folded.insert(path.to_owned());}
             }
         }));
     }
+    fn unfiltered(&self) -> bool {
+        self.filter.is_empty() && !self.browser.hide && self.albums.filter.is_none()
+    }
+    fn projected(&mut self) -> Arc<(Vec<usize>, Vec<TreeRow>)> {
+        // Only cache the complete folder layout. Selection counts remain live.
+        let full = self.unfiltered();
+        if full {
+            if let Some(view) = &self.browser.projection {
+                if view.0.len() == self.songs.len() {
+                    return view.clone();
+                }
+            }
+        }
+        let rows = if full {
+            (0..self.songs.len()).collect()
+        } else {
+            self.rows()
+        };
+        let mut tree = Vec::with_capacity(rows.len());
+        self.project_tree(&rows, &self.root, 0, 0..rows.len(), &mut tree);
+        let view = Arc::new((rows, tree));
+        if full {
+            self.browser.projection = Some(view.clone());
+        }
+        view
+    }
     pub fn table(&mut self, ui: &mut Ui) {
-        let rows = self.rows();
+        let view = self.projected();
+        let (rows, tree) = view.as_ref();
         if rows.is_empty() {
             ui.add_space(25.);
             ui.centered_and_justified(|ui| {
@@ -959,8 +1026,6 @@ impl App {
             });
             return;
         }
-        let mut tree = Vec::with_capacity(rows.len());
-        self.project_tree(&rows, &self.root, 0, 0..rows.len(), &mut tree);
         let mut click = None;
         let mut edit = None;
         let mut movement = None;
@@ -1194,9 +1259,27 @@ impl App {
     pub fn inspect(&mut self, i: usize, ctx: &eg::Context) {
         if self.cover.is_none() {
             self.texture = if self.songs[i].art {
-                artwork(&self.songs[i].path)
-                    .and_then(|v| texture(ctx, &v))
-                    .ok()
+                let song = &self.songs[i];
+                let thumbs = &mut self.browser.thumbnails;
+                let budget = self.browser.prefs.art_mb.min(256) * 1024 * 1024;
+                let item = thumbs
+                    .iter()
+                    .position(|(path, v, _)| path == &song.path && *v == song.version)
+                    .and_then(|pos| thumbs.remove(pos))
+                    .map(|(_, _, tex)| tex)
+                    .or_else(|| artwork(&song.path).and_then(|v| texture(ctx, &v)).ok());
+                if let Some(tex) = &item {
+                    if tex.byte_size() <= budget {
+                        thumbs.push_front((song.path.clone(), song.version, tex.clone()));
+                        thumbs.truncate(256);
+                        let mut used = 0;
+                        thumbs.retain(|(_, _, t)| {
+                            used += t.byte_size();
+                            used <= budget
+                        });
+                    }
+                }
+                item
             } else {
                 None
             }
@@ -1330,6 +1413,42 @@ impl App {
                     })
                 }
                 ui.checkbox(&mut p.compact, "Compact rows");
+                ui.separator();
+                ui.checkbox(&mut p.cache_enabled, "Cache metadata on disk")
+                    .on_hover_text(
+                    "Stores local paths and tags, including lyrics. Disable and refresh to bypass.",
+                );
+                if ui
+                    .add_enabled(
+                        self.browser.worker.is_none() && self.browser.clearing.is_none(),
+                        Button::new("Clear metadata cache"),
+                    )
+                    .clicked()
+                {
+                    if let Some(path) = library::cache::location() {
+                        let (tx, rx) = channel();
+                        self.browser.clearing = Some(rx);
+                        std::thread::spawn(move || {
+                            let _ = tx.send(library::cache::clear(&path));
+                        });
+                    }
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Scan workers");
+                    ui.add(
+                        DragValue::new(&mut p.scan_workers).range(1..=convert::cpu_count().min(8)),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Thumbnail cache (MiB)");
+                    if ui
+                        .add(DragValue::new(&mut p.art_mb).range(0..=256))
+                        .changed()
+                    {
+                        self.browser.thumbnails.clear();
+                    }
+                });
+
                 if ui.checkbox(&mut p.hidden, "Show hidden folders").changed() {
                     self.browser.children.clear()
                 }
@@ -1409,6 +1528,13 @@ fn country_folder_tree() -> Result<()> {
     }
     assert_eq!(app.songs.len(), 5);
     app.sort_column(0, false);
+    let all = app.projected();
+    assert!(Arc::ptr_eq(&all, &app.projected()));
+    app.filter = "absent".into();
+    assert!(app.projected().0.is_empty());
+    app.filter.clear();
+    app.sort_column(1, false);
+    assert!(!Arc::ptr_eq(&all, &app.projected()));
     let rows = app.rows();
     let mut tree = vec![];
     app.project_tree(&rows, &root, 0, 0..rows.len(), &mut tree);
@@ -1465,5 +1591,117 @@ fn saved_filter_compatibility() -> Result<()> {
     old.searches.push((2, "Björk".into()));
     let saved: Prefs = serde_json::from_slice(&serde_json::to_vec(&old)?)?;
     assert_eq!(old.searches, saved.searches);
+    Ok(())
+}
+
+#[test]
+#[ignore = "generated 10k-file performance benchmark"]
+fn library_benchmark() -> Result<()> {
+    use std::time::{Duration, Instant};
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("Music");
+    let source = temp.path().join("tone.flac");
+    ensure!(
+        std::process::Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=duration=0.02",
+                "-metadata",
+                "artist=Björk",
+                "-metadata",
+                "album=Sample",
+                "-metadata",
+                "title=Music"
+            ])
+            .arg(&source)
+            .status()?
+            .success(),
+        "fixture"
+    );
+    let bytes = fs::read(source)?;
+    for i in 0..10000 {
+        let dir = root.join(format!("Album {}", i / 100));
+        if i % 100 == 0 {
+            fs::create_dir_all(&dir)?;
+        }
+        fs::write(dir.join(format!("Song {i}.flac")), &bytes)?;
+    }
+    let ctx = eg::Context::default();
+    let mut app = App::default();
+    for pass in 0..4 {
+        if pass == 3 {
+            fs::write(root.join("new.flac"), &bytes)?;
+        }
+        let now = Instant::now();
+        app.navigate(&root);
+        while app.scanning() {
+            app.finish_scan(&ctx);
+            ensure!(now.elapsed() < Duration::from_secs(90), "timeout");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(app.songs.len(), 10000 + usize::from(pass == 3));
+        println!("pass {pass}: {:?} {}", now.elapsed(), app.status);
+        if pass > 0 {
+            assert_eq!(app.songs.iter().filter(|s| s.was_cached()).count(), 10000);
+        }
+    }
+    app.songs.truncate(10000);
+    for _ in 0..9 {
+        app.songs.extend_from_within(0..10000);
+    }
+    for term in ["absent", "björk", "music", "absent"] {
+        app.filter = term.into();
+        let now = Instant::now();
+        let n = app.rows().len();
+        println!("filter {term}: {:?} {n}", now.elapsed());
+        assert_eq!(n, if term == "absent" { 0 } else { 100000 });
+    }
+    Ok(())
+}
+
+#[test]
+fn thumbnail_reuse_and_replacement() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("cover.flac");
+    ensure!(
+        std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=0.1"])
+            .arg(&path)
+            .status()?
+            .success(),
+        "fixture"
+    );
+    let ctx = eg::Context::default();
+    let mut app = App::default();
+    for edge in [48, 96] {
+        let mut b = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(edge, edge).write_to(&mut b, image::ImageFormat::Png)?;
+        let song = read(&path)?;
+        apply(
+            tmp.path(),
+            &Job {
+                tags: song.tags.clone(),
+                song,
+                dest: path.clone(),
+                target: None,
+            },
+            Some(b.get_ref()),
+        )?;
+        app.songs = vec![read(&path)?];
+        app.inspect(0, &ctx);
+        let tex = app.texture.as_ref().unwrap();
+        assert!(tex.name().starts_with(&edge.to_string()));
+        let id = tex.id();
+        app.inspect(0, &ctx);
+        assert_eq!(id, app.texture.as_ref().unwrap().id());
+    }
+    app.browser.prefs.art_mb = 0;
+    app.browser.thumbnails.clear();
+    app.inspect(0, &ctx);
+    assert!(app.browser.thumbnails.is_empty());
     Ok(())
 }

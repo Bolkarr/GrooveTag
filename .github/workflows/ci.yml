@@ -25,6 +25,10 @@ jobs:
       - run: cargo +stable fmt --check
       - run: cargo +stable build --locked
       - run: cargo +stable test --locked
+      - name: Measure cold, cached and incremental library scans
+        env:
+          XDG_CACHE_HOME: ${{ runner.temp }}/benchmark-cache
+        run: cargo +stable test --locked library_benchmark -- --ignored --nocapture
       - name: Build and smoke-test AppImage
         run: packaging/appimage.sh target/debug/groovetag
       - uses: actions/upload-artifact@v6

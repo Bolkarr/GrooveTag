@@ -94,6 +94,11 @@ struct App {
     undo_dialog: bool,
 }
 fn visible(song: &Song, q: &str) -> bool {
+    if let Some(key) = &song.search {
+        if !q.contains('\0') {
+            return key.contains(q);
+        }
+    }
     q.is_empty()
         || song.path.to_string_lossy().to_lowercase().contains(q)
         || song.tags[..10].iter().any(|v| v.to_lowercase().contains(q))

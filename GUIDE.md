@@ -1,4 +1,4 @@
-## GrooveTag 1.8 release candidate
+## GrooveTag 1.9 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
 
@@ -194,3 +194,11 @@ In F5 → Lyrics, open a matching LRC file or edit timing from a search result. 
 Choose a field and enter filter text, then use Saved searches → Save current filter. Restoring a search clears hidden-row and audit filters. Previously checked tracks remain checked. Settings persist on normal exit.
 
 Watch checks the open tree every 30 seconds while the main window is idle. Review new, changed and missing paths before deciding to reload. Reload discards staged edits and selection. Monitoring stops when you change folders or exit. It never writes music or downloads tags. Changes are detected from filesystem metadata, so use archive verification for content checks.
+
+## Faster library browsing and filtering
+
+GrooveTag now caches metadata in a local SQLite database. Opening a folder still checks the directory tree and file attributes. New or changed tracks are read in parallel. Folder layouts, normalized search text and recently viewed artwork are reused in memory. Archive verification, conversion checks and audio comparisons still read real files. When writing from a cached listing, GrooveTag compares the cached fields with the verified backup before editing.
+
+In Options, adjust Scan workers and Thumbnail cache (MiB). The default is up to four scan workers and 24 MiB of thumbnail textures. Try one worker on slow storage. Set the thumbnail limit to zero to disable reuse.
+
+Cache metadata on disk is on by default. The private database under $XDG_CACHE_HOME/groovetag or ~/.cache/groovetag includes paths and tags, which can contain lyrics. It can retain entries for moved or deleted tracks. Disable the option, use Clear metadata cache and refresh for a fresh read. The cache contains no audio or artwork bytes. Unavailable or damaged caches fall back to reading files.

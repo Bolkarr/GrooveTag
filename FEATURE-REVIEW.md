@@ -2,10 +2,11 @@
 
 The main goal is to make a large archive safe to maintain while keeping familiar file lists, keyboard shortcuts and previews. This is a review of published features and the supplied Tag&Rename screenshots. It does not benchmark competing programs or cover every product.
 
-## Status in 1.5 RC 1
+## Status in 1.9 RC 1
 
 | Workflow | Available | Opportunity |
 |---|---|---|
+| Library performance | SQLite metadata cache, incremental reads, worker controls and thumbnail reuse | Profile large mixed libraries and startup |
 | Archive verification | Baselines and read-only CLI reports | Benchmark large and remote archives |
 | Duplicate review | File and sample comparisons | Show playlist references before resolving duplicates |
 | Identification | Local fingerprints and optional AcoustID in F10, edition ranking in F9 | Suggest missing tracks across editions |
