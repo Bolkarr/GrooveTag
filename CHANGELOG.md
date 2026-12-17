@@ -2,6 +2,14 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [1.7.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.7.0-rc.1) — Portable export queue, album gain and artwork
+
+In Convert, load a profile, check the preview and choose Add preview to queue. Repeat with another destination, then run the queued exports. Each entry keeps its planned files and settings. The queue runs in order using parallel workers within each entry. Conflicts or failed verification stop later entries. Completed files stay in place. Closing the window clears pending plans.
+
+In ReplayGain choose Calculate album gain and Separate by folder, album and album artist. Numbered CD and Disc folders share their parent. Review group membership first. Cancel stops scheduling and discards results after active measurements finish.
+
+In Album audit and artwork select a source, enter pixels to trim from each edge and press Crop preview. Reload the source to reset. Crops use PNG. Check the resulting dimensions before export or embedding. Similar brightness warnings are approximate and never choose a replacement automatically.
+
 ## [1.6.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.6.0-rc.1) — Multi-disc matching and classical tags
 
 Open the parent album in Album audit and artwork and enable Combine CD / Disc folders. Sibling CD 1, CD 02 or Disc 2 folders with matching album titles can be reviewed together. In F9 enable Match disc and track numbers and Use CD / Disc folders to infer missing disc numbers for matching. Conflicting numbers block import. Review the mapping before applying. Folder inference alone leaves tags unchanged.

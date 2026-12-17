@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Art {
+    thumb: [u8; 64],
     size: [u32; 2],
     hash: [u8; 32],
     bytes: usize,
@@ -13,6 +14,12 @@ impl Art {
     fn parse(b: &[u8]) -> Result<Self> {
         let img = decode_cover(b)?;
         Ok(Self {
+            thumb: img
+                .resize_exact(8, 8, image::imageops::FilterType::Triangle)
+                .to_luma8()
+                .into_raw()
+                .try_into()
+                .unwrap(),
             size: [img.width(), img.height()],
             hash: Sha256::digest(b).into(),
             bytes: b.len(),
@@ -162,6 +169,20 @@ impl Album {
             > 1
         {
             self.warnings.push("Different embedded images".into());
+            let mut covers = self.rows.iter().filter_map(|r| r.art);
+            if let Some(first) = covers.next() {
+                if covers.all(|a| {
+                    a.thumb
+                        .iter()
+                        .zip(first.thumb)
+                        .map(|(a, b)| a.abs_diff(b) as usize)
+                        .sum::<usize>()
+                        < 64 * 10
+                }) {
+                    self.warnings
+                        .push("Similar brightness patterns • compare images manually".into());
+                }
+            }
         }
     }
     fn jobs(&self, new: Art, improve: bool, entire: bool) -> Vec<Job> {
@@ -245,6 +266,7 @@ pub struct Panel {
     index: usize,
     path: String,
     source: Option<(Vec<u8>, TextureHandle)>,
+    crop: [u32; 4],
     limit: u32,
     improve: bool,
     entire: bool,
@@ -254,6 +276,7 @@ impl Panel {
     pub fn receive_cover(&mut self, ctx: &eg::Context, bytes: Vec<u8>, limit: u32) {
         match texture(ctx, &bytes) {
             Ok(t) => {
+                self.crop = [0; 4];
                 self.source = Some((bytes, t));
                 self.limit = limit;
                 self.status = "Online cover ready".into();
@@ -307,6 +330,22 @@ fn report(albums: &[Album], root: &Path) -> Result<String> {
     ));
     archive::export(&dest, &w.into_inner()?)?;
     Ok(format!("Saved {}", dest.display()))
+}
+fn crop_image(bytes: &[u8], [left, top, right, bottom]: [u32; 4]) -> Result<Vec<u8>> {
+    let img = decode_cover(bytes)?;
+    ensure!(
+        left.saturating_add(right) < img.width() && top.saturating_add(bottom) < img.height(),
+        "Crop removes entire image"
+    );
+    let (w, h) = (img.width() - left - right, img.height() - top - bottom);
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.crop_imm(left, top, w, h)
+        .write_to(&mut out, image::ImageFormat::Png)?;
+    ensure!(
+        Art::parse(out.get_ref())?.size == [w, h],
+        "Crop verification failed"
+    );
+    Ok(out.into_inner())
 }
 fn local(path: &str) -> Result<Vec<u8>> {
     let m = fs::symlink_metadata(path)?;
@@ -544,10 +583,34 @@ impl App {
                     Ok((b, tex))
                 }) {
                     Ok(pair) => {
+                        p.crop = [0; 4];
                         p.source = Some(pair);
                         p.status.clear();
                     }
                     Err(e) => p.status = e.to_string(),
+                }
+            }
+            if let Some((bytes, _)) = &p.source {
+                let mut crop = false;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Trim pixels");
+                    for (edge, value) in ["Left", "Top", "Right", "Bottom"].iter().zip(&mut p.crop)
+                    {
+                        ui.label(*edge);
+                        ui.add(DragValue::new(value).range(0..=8192));
+                    }
+                    crop = ui.button("Crop preview").clicked();
+                });
+                if crop {
+                    match crop_image(bytes, p.crop).and_then(|b| Ok((b.clone(), texture(ctx, &b)?)))
+                    {
+                        Ok(pair) => {
+                            p.source = Some(pair);
+                            p.crop = [0; 4];
+                            p.status = "Cropped preview • reload source to reset".into();
+                        }
+                        Err(e) => p.status = e.to_string(),
+                    }
                 }
             }
             if let Some((bytes, tex)) = &p.source {
@@ -745,6 +808,10 @@ mod tests {
         image::RgbImage::new(600, 480).write_to(&mut buf, image::ImageFormat::Png)?;
         let bytes = buf.into_inner();
         let full = Art::parse(&bytes)?;
+        let cropped = crop_image(&bytes, [10, 20, 30, 40])?;
+        let size = Art::parse(&bytes)?.size;
+        assert_eq!(Art::parse(&cropped)?.size, [size[0] - 40, size[1] - 60]);
+        assert!(crop_image(&bytes, [size[0], 0, 0, 0]).is_err());
         let small = web::resize(&bytes, 500)?;
         let reduced = Art::parse(&small)?;
         assert_eq!(reduced.size, [500, 400]);

@@ -146,8 +146,13 @@ pub(crate) fn resize(bytes: &[u8], limit: u32) -> Result<Vec<u8>> {
         return Ok(bytes.to_vec());
     }
     let mut out = std::io::Cursor::new(Vec::new());
-    img.thumbnail(limit, limit)
-        .write_to(&mut out, image::guess_format(bytes)?)?;
+    let resized = img.thumbnail(limit, limit);
+    resized.write_to(&mut out, image::guess_format(bytes)?)?;
+    let verified = decode_cover(out.get_ref())?;
+    ensure!(
+        verified.width() == resized.width() && verified.height() == resized.height(),
+        "Resized image verification failed"
+    );
     Ok(out.into_inner())
 }
 impl Web {

@@ -1,9 +1,15 @@
 use super::*;
 use std::process::Command;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 #[derive(Default)]
 pub struct Panel {
     pub open: bool,
     album: bool,
+    grouped: bool,
+    stop: Arc<AtomicBool>,
     workers: usize,
     scope: Scope,
     pending: Option<Receiver<Result<Vec<Job>>>>,
@@ -71,27 +77,70 @@ fn measure(files: &[Song]) -> Result<[String; 2]> {
 }
 #[cfg(test)]
 pub(crate) fn analyze(files: Vec<Song>, album: bool) -> Result<Vec<Job>> {
-    analyze_parallel(files, album, 2)
+    analyze_parallel(files, album, false, 2, &AtomicBool::new(false))
 }
-fn analyze_parallel(files: Vec<Song>, album: bool, workers: usize) -> Result<Vec<Job>> {
+fn analyze_parallel(
+    files: Vec<Song>,
+    album: bool,
+    grouped: bool,
+    workers: usize,
+    stop: &AtomicBool,
+) -> Result<Vec<Job>> {
     ensure!(!files.is_empty(), "Check one or more tracks");
     for s in &files {
+        ensure!(!stop.load(Ordering::Acquire), "Analysis cancelled");
         let info = convert::probe(&s.path)?;
         ensure!(
             matches!(info.codec.as_str(), "flac" | "mp3") && info.channels <= 2,
             "Select mono or stereo FLAC or MP3 files"
         );
     }
-    let group = if album { Some(measure(&files)?) } else { None };
+    let mut groups = vec![None; files.len()];
+    if album {
+        let mut sets = std::collections::BTreeMap::new();
+        for (i, s) in files.iter().enumerate() {
+            let key = if grouped {
+                let mut folder = s
+                    .path
+                    .parent()
+                    .context("Missing album directory")?
+                    .to_owned();
+                if matching::disc_folder(&s.path).is_some() {
+                    folder.pop();
+                }
+                ensure!(
+                    !s.tags[2].trim().is_empty(),
+                    "Album grouping requires album titles"
+                );
+                (
+                    folder,
+                    s.tags[2].trim().to_lowercase(),
+                    s.tags[7].trim().to_lowercase(),
+                )
+            } else {
+                Default::default()
+            };
+            sets.entry(key).or_insert_with(Vec::new).push(i);
+        }
+        for indices in sets.into_values() {
+            ensure!(!stop.load(Ordering::Acquire), "Analysis cancelled");
+            let songs: Vec<_> = indices.iter().map(|&i| files[i].clone()).collect();
+            let gain = measure(&songs)?;
+            for i in indices {
+                groups[i] = Some(gain.clone());
+            }
+        }
+    }
     let results: Vec<std::sync::OnceLock<Result<[String; 2]>>> =
         (0..files.len()).map(|_| Default::default()).collect();
-    convert::parallel(files.len(), workers, &Default::default(), |i| {
+    convert::parallel(files.len(), workers, stop, |i| {
         results[i]
             .get_or_init(|| measure(std::slice::from_ref(&files[i])))
             .is_ok()
     });
     let mut list = Vec::new();
-    for (song, result) in files.into_iter().zip(results) {
+    ensure!(!stop.load(Ordering::Acquire), "Analysis cancelled");
+    for ((song, result), group) in files.into_iter().zip(results).zip(groups) {
         let mut tags = song.tags.clone();
         let [gain, peak] = result
             .into_inner()
@@ -133,6 +182,11 @@ impl App {
             match rx.try_recv() {
                 Ok(result) => {
                     p.pending = None;
+                    let result = if p.stop.load(Ordering::Acquire) {
+                        Err(anyhow::anyhow!("Analysis cancelled"))
+                    } else {
+                        result
+                    };
                     match result.and_then(|jobs| {
                         ensure!(self.cover.is_none(), "Reset queued artwork first");
                         validate(&self.root, &jobs)?;
@@ -162,12 +216,25 @@ impl App {
                     ui.label("Parallel tracks");
                     ui.add(DragValue::new(&mut p.workers).range(1..=convert::cpu_count()));
                 });
-                ui.checkbox(&mut p.album, "Also treat these files as one album");
+                ui.checkbox(&mut p.album, "Calculate album gain");
+                if p.album {
+                    ui.checkbox(&mut p.grouped, "Separate by folder, album and album artist");
+                    ui.small(if p.grouped {
+                        "CD and Disc folders share their parent."
+                    } else {
+                        "All selected tracks form one album."
+                    });
+                }
             });
             ui.label("Track mode preserves existing album values.");
             if p.pending.is_some() {
                 ui.spinner();
-                ui.label("Measuring loudness and peaks…");
+                if ui.button("Cancel after active measurements").clicked() {
+                    p.stop.store(true, Ordering::Release);
+                }
+                if p.stop.load(Ordering::Acquire) {
+                    ui.label("Cancelling…");
+                }
             } else if ui.button("Analyze and preview tags").clicked() {
                 let files = self
                     .songs
@@ -176,19 +243,56 @@ impl App {
                     .cloned()
                     .collect();
                 let album = p.album;
+                let grouped = p.grouped;
+                p.stop = Arc::default();
+                let stop = p.stop.clone();
                 let workers = p.workers;
                 let (tx, rx) = channel();
                 p.pending = Some(rx);
                 p.status.clear();
                 std::thread::spawn(move || {
-                    let _ = tx.send(analyze_parallel(files, album, workers));
+                    let _ = tx.send(analyze_parallel(files, album, grouped, workers, &stop));
                 });
             }
             ui.label(&p.status);
             if ui.button("Close").clicked() {
+                p.stop.store(true, Ordering::Release);
                 p.open = false;
                 p.pending = None;
             }
         });
     }
+}
+
+#[test]
+fn independent_albums_and_cancel() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let mut files = Vec::new();
+    for (album, vol) in [("Soft", "0.1"), ("Loud", "1")] {
+        let path = root.path().join(format!("{album}.flac"));
+        assert!(Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=duration=1",
+                "-af",
+                &format!("volume={vol}"),
+                "-metadata",
+                &format!("album={album}")
+            ])
+            .arg(&path)
+            .status()?
+            .success());
+        files.push(read(&path)?);
+    }
+    assert!(analyze_parallel(files.clone(), true, true, 2, &AtomicBool::new(true)).is_err());
+    let jobs = analyze_parallel(files, true, true, 2, &AtomicBool::new(false))?;
+    assert_ne!(jobs[0].tags[76], jobs[1].tags[76]);
+    for j in jobs {
+        assert_eq!(j.tags[74], j.tags[76]);
+    }
+    Ok(())
 }

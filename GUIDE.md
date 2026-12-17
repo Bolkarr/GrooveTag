@@ -1,6 +1,6 @@
-## GrooveTag 1.6 release candidate
+## GrooveTag 1.7 release candidate
 
-Use Help to check your running version. This guide covers the 1.5 RC features.
+Use Help to check your running version. Use the sections below to review the current features.
 
 ## First album
 
@@ -146,11 +146,11 @@ Use Convert or ReplayGain and choose Checked files, Focused file or Open folder.
 
 ## Portable exports and ReplayGain
 
-Check your lossless originals and click **Convert**. The default sibling template `{folder} [{format}]` produces a folder such as `Album [MP3 320]`. Customize the name, enter a custom destination path, or select Save beside originals to keep each input directory and stem. Same-extension outputs beside originals are blocked. Preview the destination paths before starting. For a phone, choose MP3 V0, a dedicated output folder outside your library and a path mask such as `%1/%3/%6 - %2`. Leave the mask empty to preserve source paths. Choose M3U8 playlist and Recheck existing, type a profile name and click Save profile. Settings persist on normal exit. Use Load to recall them. Run one profile at a time.
+Check your lossless originals and click **Convert**. The default sibling template `{folder} [{format}]` produces a folder such as `Album [MP3 320]`. Customize the name, enter a custom destination path, or select Save beside originals to keep each input directory and stem. Same-extension outputs beside originals are blocked. Preview the destination paths before starting. For a phone, choose MP3 V0, a dedicated output folder outside your library and a path mask such as `%1/%3/%6 - %2`. Leave the mask empty to preserve source paths. Choose M3U8 playlist and Recheck existing, type a profile name and click Save profile. Settings persist on normal exit. Use Load to recall them. Add profiles to the queue to run them in order.
 
 Recheck existing reruns the audio comparison, checks source artist, album and title when present and compares the first embedded picture where supported. It does not synchronize other metadata. MP3 checks still require a fresh encode. Conflicts leave existing files untouched. After every checked track passes, GrooveTag writes GrooveTag.m3u8 with relative UTF-8 paths in selection list order. A different existing playlist is left intact. Use a new folder for changed selections or presets. Use a filesystem with hard link support.
 
-For playback leveling, check mono or stereo MP3 and FLAC tracks, then **Tools → ReplayGain**. Enable album mode only when all checked tracks, including hidden ones, belong to one album. FFmpeg's replaygain filter measures each track and, in album mode, the joined audio. Album analysis opens all selected inputs together. Analyze and preview tags, inspect the gain and peak values, then apply. Track mode retains existing album values. The player must support ReplayGain. This writes metadata only and uses the normal backup and audio verification process. Closing analysis discards results and lets the background scan finish.
+For playback leveling, check mono or stereo MP3 and FLAC tracks, then **Tools → ReplayGain**. Use single-album mode only when all checked tracks, including hidden ones, belong to one album. FFmpeg's replaygain filter measures each track and, in album mode, the joined audio. Album analysis opens all selected inputs together. Analyze and preview tags, inspect the gain and peak values, then apply. Track mode retains existing album values. The player must support ReplayGain. This writes metadata only and uses the normal backup and audio verification process. Closing analysis discards results and lets the background scan finish.
 
 ## Album audit and artwork
 
@@ -178,3 +178,11 @@ A failed batch reports the failing path and error and tries to save a matching .
 Open the parent album in Album audit and artwork and enable Combine CD / Disc folders. Sibling CD 1, CD 02 or Disc 2 folders with matching album titles can be reviewed together. In F9 enable Match disc and track numbers and Use CD / Disc folders to infer missing disc numbers for matching. Conflicting numbers block import. Review the mapping before applying. Folder inference alone leaves tags unchanged.
 
 Use F5 → Classical for composer, conductor, work, movement, movement number, movement total and soloist. The five new fields use named MP3 text frames and Vorbis comments on FLAC. Older 77-field journals still restore their original fields.
+
+## Portable export queue, album gain and artwork
+
+In Convert, load a profile, check the preview and choose Add preview to queue. Repeat with another destination, then run the queued exports. Each entry keeps its planned files and settings. The queue runs in order using parallel workers within each entry. Conflicts or failed verification stop later entries. Completed files stay in place. Closing the window clears pending plans.
+
+In ReplayGain choose Calculate album gain and Separate by folder, album and album artist. Numbered CD and Disc folders share their parent. Review group membership first. Cancel stops scheduling and discards results after active measurements finish.
+
+In Album audit and artwork select a source, enter pixels to trim from each edge and press Crop preview. Reload the source to reset. Crops use PNG. Check the resulting dimensions before export or embedding. Similar brightness warnings are approximate and never choose a replacement automatically.

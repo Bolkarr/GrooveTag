@@ -424,8 +424,16 @@ fn playlist(base: &Path, jobs: &[(PathBuf, PathBuf)]) -> Result<()> {
     }
     archive::export(&path, data.as_bytes())
 }
+struct ExportPlan {
+    base: PathBuf,
+    jobs: Vec<(PathBuf, PathBuf)>,
+    preset: &'static Preset,
+    reuse: bool,
+    write_list: bool,
+}
 #[derive(Default)]
 pub struct Converter {
+    queue: Vec<ExportPlan>,
     scope: Scope,
     workers: usize,
     location: u8,
@@ -708,6 +716,31 @@ impl App {
                 "Required verification • Exact decoded audio comparison"
             });
             if !busy && c.log.is_empty() {
+                let mut start = false;
+                if !c.queue.is_empty() {
+                    ui.horizontal(|ui| {
+                        start = ui
+                            .button(format!("Run {} queued exports", c.queue.len()))
+                            .clicked();
+                        if ui.button("Clear queue").clicked() {
+                            c.queue.clear();
+                            start = false;
+                        }
+                    });
+                    ScrollArea::vertical()
+                        .id_salt("queued")
+                        .max_height(65.)
+                        .show(ui, |ui| {
+                            for e in &c.queue {
+                                ui.label(format!(
+                                    "{} • {} tracks → {}",
+                                    e.preset.0,
+                                    e.jobs.len(),
+                                    e.base.display()
+                                ));
+                            }
+                        });
+                }
                 match destination(&self.root, c.location, &c.template, c.format, &c.path).and_then(
                     |base| {
                         let jobs = scoped_layout(
@@ -736,62 +769,96 @@ impl App {
                                     ));
                                 }
                             });
-                        if ui
-                            .button(format!(
-                                "Convert {} file{}",
-                                jobs.len(),
-                                if jobs.len() == 1 { "" } else { "s" }
-                            ))
-                            .clicked()
-                        {
-                            c.log.clear();
-                            c.report.clear();
-                            let (tx, rx) = channel();
-                            c.pending = Some(rx);
-                            c.stop = Arc::default();
-                            let stop = c.stop.clone();
-                            let workers = c.workers;
-                            let (reuse, write_list) = (c.reuse, c.playlist);
-                            std::thread::spawn(move || {
-                                let total = jobs.len();
-                                let done = parallel(total, workers, &stop, |i| {
-                                    let (src, dest) = &jobs[i];
-                                    let _ =
-                                        tx.send(format!("{}/{} • {}", i + 1, total, src.display()));
-                                    match if reuse {
-                                        render(src, dest, preset, &stop, true)
-                                    } else {
-                                        convert(src, dest, preset, &stop)
-                                    } {
-                                        Ok(checksums) => {
-                                            let _ = tx.send(format!(
-                                                "Verified • {} • {}\n{checksums}",
-                                                preset.0,
-                                                dest.display()
-                                            ));
-                                            true
-                                        }
-                                        Err(e) => {
-                                            let _ = tx
-                                                .send(format!("Skipped {} • {e:#}", src.display()));
-                                            false
-                                        }
-                                    }
+                        let direct = c.queue.is_empty()
+                            && ui.button(format!("Convert {} files", jobs.len())).clicked();
+                        if direct || ui.button("Add preview to queue").clicked() {
+                            if c.queue.iter().any(|q| {
+                                q.jobs
+                                    .iter()
+                                    .any(|(_, dest)| jobs.iter().any(|(_, other)| other == dest))
+                                    || (q.write_list && c.playlist && q.base == base)
+                            }) {
+                                c.report = "Duplicate output or playlist in queue".into();
+                            } else {
+                                c.report.clear();
+                                c.queue.push(ExportPlan {
+                                    base,
+                                    jobs,
+                                    preset,
+                                    reuse: c.reuse,
+                                    write_list: c.playlist,
                                 });
-                                if write_list && done == total && !stop.load(Ordering::Acquire) {
-                                    let _ = tx.send(match playlist(&base, &jobs) {
-                                        Ok(()) => "Playlist verified • GrooveTag.m3u8".into(),
-                                        Err(e) => format!("Playlist failed • {e}"),
-                                    });
-                                }
-                                let _ = tx
-                                    .send(format!("Finished • {done} of {total} outputs verified"));
-                            });
+                                start = direct;
+                            }
                         }
                     }
                     Err(e) => {
                         ui.label(e.to_string());
                     }
+                }
+                if start {
+                    let queue = std::mem::take(&mut c.queue);
+                    c.log.clear();
+                    c.report.clear();
+                    let (tx, rx) = channel();
+                    c.pending = Some(rx);
+                    c.stop = Arc::default();
+                    let stop = c.stop.clone();
+                    let workers = c.workers;
+
+                    std::thread::spawn(move || {
+                        for ExportPlan {
+                            jobs,
+                            base,
+                            preset,
+                            reuse,
+                            write_list,
+                        } in queue
+                        {
+                            if stop.load(Ordering::Acquire) {
+                                break;
+                            }
+                            let total = jobs.len();
+                            let done = parallel(total, workers, &stop, |i| {
+                                let (src, dest) = &jobs[i];
+                                let _ = tx.send(format!("{}/{} • {}", i + 1, total, src.display()));
+                                match if reuse {
+                                    render(src, dest, preset, &stop, true)
+                                } else {
+                                    convert(src, dest, preset, &stop)
+                                } {
+                                    Ok(checksums) => {
+                                        let _ = tx.send(format!(
+                                            "Verified • {} • {}\n{checksums}",
+                                            preset.0,
+                                            dest.display()
+                                        ));
+                                        true
+                                    }
+                                    Err(e) => {
+                                        let _ =
+                                            tx.send(format!("Skipped {} • {e:#}", src.display()));
+                                        false
+                                    }
+                                }
+                            });
+                            if write_list && done == total && !stop.load(Ordering::Acquire) {
+                                let _ = tx.send(match playlist(&base, &jobs) {
+                                    Ok(()) => "Playlist verified • GrooveTag.m3u8".into(),
+                                    Err(e) => {
+                                        stop.store(true, Ordering::Release);
+                                        format!("Playlist failed • {e}")
+                                    }
+                                });
+                            }
+                            let _ =
+                                tx.send(format!("Finished • {done} of {total} outputs verified"));
+                            if done != total {
+                                let _ = tx.send("Queue stopped • review incomplete outputs".into());
+                                break;
+                            }
+                        }
+                    });
                 }
             }
             if c.pending.is_some() {
@@ -821,6 +888,7 @@ impl App {
                         c.log.clear();
                     }
                     if ui.button("Close").clicked() {
+                        c.queue.clear();
                         c.open = false;
                         c.report.clear();
                         c.log.clear();
