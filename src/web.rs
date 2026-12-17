@@ -1,3 +1,4 @@
+mod sources;
 use super::*;
 use std::collections::VecDeque;
 
@@ -7,6 +8,7 @@ enum Provider {
     MusicBrainz,
     Apple,
     Discogs,
+    Combined,
 }
 #[derive(Default)]
 struct Release {
@@ -21,6 +23,13 @@ pub struct Web {
     year: String,
     album_only: bool,
     provider: Provider,
+    sources: [Option<String>; 11],
+    high: bool,
+    back: Option<(Vec<u8>, TextureHandle)>,
+    retain: bool,
+    groups: Vec<(PathBuf, Vec<Song>)>,
+    group: usize,
+
     token: String,
     release_id: String,
     masters: bool,
@@ -60,6 +69,15 @@ pub struct Web {
     apply: bool,
     accept: bool,
     close: bool,
+}
+fn provider_name(a: &Album) -> &'static str {
+    if a.id.starts_with("d:") {
+        "Discogs"
+    } else if a.id.contains('-') {
+        "MusicBrainz"
+    } else {
+        "iTunes"
+    }
 }
 fn arrow(ui: &mut Ui, up: bool, enabled: bool) -> Response {
     let r = ui.add_enabled(enabled, Button::new("").min_size(vec2(24., 20.)));
@@ -156,7 +174,56 @@ pub(crate) fn resize(bytes: &[u8], limit: u32) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 impl Web {
+    fn group_albums(&mut self, focus: Option<&Path>) {
+        let mut groups = std::collections::BTreeMap::<PathBuf, Vec<Song>>::new();
+        for song in self.local.drain(..) {
+            let mut parent = song.path.parent().unwrap_or(Path::new(""));
+            if matching::disc_folder(&song.path).is_some() {
+                parent = parent.parent().unwrap_or(parent);
+            }
+            groups.entry(parent.to_owned()).or_default().push(song);
+        }
+        if groups.len() < 2 {
+            self.local = groups.into_values().next().unwrap_or_default();
+            return;
+        }
+        self.groups = groups.into_iter().collect();
+        let index = self
+            .groups
+            .iter()
+            .position(|(_, songs)| songs.iter().any(|s| Some(s.path.as_path()) == focus))
+            .unwrap_or(0);
+        self.select_group(index);
+    }
+    fn select_group(&mut self, index: usize) {
+        if !self.local.is_empty() {
+            self.groups[self.group].1 = std::mem::take(&mut self.local);
+        }
+        self.local = std::mem::take(&mut self.groups[index].1);
+        self.group = index;
+        self.selected = self.local.len();
+        self.durations = self.local.iter().map(|s| s.secs).collect();
+        self.seconds = self.durations.iter().sum();
+        let s = &self.local[0];
+        self.artist = if s.tags[7].is_empty() {
+            s.tags[0].clone()
+        } else {
+            s.tags[7].clone()
+        };
+        self.title = s.tags[2].clone();
+        self.year = s.tags[3].chars().take(4).collect();
+        self.rows.clear();
+        self.choose(None);
+        self.fields.fill(false);
+        self.barcode.clear();
+        self.release_id.clear();
+        self.more = false;
+        self.status = "Review one album folder at a time".into();
+    }
     fn query(&self) -> (String, String, Provider) {
+        self.query_for(self.provider)
+    }
+    fn query_for(&self, provider: Provider) -> (String, String, Provider) {
         let artist = if self.album_only {
             ""
         } else {
@@ -165,7 +232,10 @@ impl Web {
         let title = self.title.trim();
         let year = self.year.trim().to_owned();
         let mut q = format!("{artist} {title}").trim().to_owned();
-        if self.provider == Provider::Discogs && !self.release_id.trim().is_empty() {
+        if self.provider != Provider::Combined
+            && provider == Provider::Discogs
+            && !self.release_id.trim().is_empty()
+        {
             return (
                 format!(
                     "r:{}{}",
@@ -173,20 +243,27 @@ impl Web {
                     self.release_id.trim()
                 ),
                 String::new(),
-                self.provider,
+                provider,
             );
         }
-        if self.provider == Provider::Discogs && self.masters && !q.is_empty() {
+        if self.provider != Provider::Combined
+            && provider == Provider::Discogs
+            && self.masters
+            && !q.is_empty()
+        {
             q = format!("master:{q}");
         }
-        if self.provider == Provider::MusicBrainz && !self.barcode.trim().is_empty() {
+        if self.provider != Provider::Combined
+            && provider == Provider::MusicBrainz
+            && !self.barcode.trim().is_empty()
+        {
             return (
                 format!("barcode:{}", self.barcode.trim()),
                 String::new(),
-                self.provider,
+                provider,
             );
         }
-        if self.provider == Provider::MusicBrainz && !q.is_empty() {
+        if provider == Provider::MusicBrainz && !q.is_empty() {
             q = [
                 ("artist", artist),
                 ("release", title),
@@ -198,7 +275,7 @@ impl Web {
             .collect::<Vec<_>>()
             .join(" AND ");
         }
-        (q, year, self.provider)
+        (q, year, provider)
     }
     fn start(&mut self, task: impl FnOnce() -> Result<Reply> + Send + 'static) {
         let (tx, rx) = channel();
@@ -235,13 +312,19 @@ impl Web {
         let skip = self.offset;
         self.status = "Searching for releases…".into();
         let token = self.token.clone();
-        self.start(move || {
-            if query.2 == Provider::Discogs {
-                discogs::search(&token, &query.0, &query.1, skip)
-            } else {
-                search_page(&query.0, query.2 == Provider::Apple, skip)
+        let queries = if query.2 == Provider::Combined {
+            let mut qs = vec![
+                self.query_for(Provider::Apple),
+                self.query_for(Provider::MusicBrainz),
+            ];
+            if !token.trim().is_empty() {
+                qs.push(self.query_for(Provider::Discogs));
             }
-        });
+            qs
+        } else {
+            vec![query]
+        };
+        self.start(move || sources::search(queries, skip, token));
     }
     fn rank(&mut self) {
         let chosen = self.choice.map(|i| self.rows[i].album.id.clone());
@@ -264,6 +347,8 @@ impl Web {
     }
     fn choose(&mut self, index: Option<usize>) {
         if self.choice != index || index.is_none() {
+            self.back = None;
+            self.sources = Default::default();
             self.picture = None;
             self.use_art = false;
             self.choice = index;
@@ -286,10 +371,21 @@ impl Web {
             };
             self.pending = None;
             match result {
-                Ok(Reply::Albums(albums)) => {
+                Ok(reply @ (Reply::Albums(_) | Reply::Combined(..))) => {
+                    let (albums, more, warning) = match reply {
+                        Reply::Albums(a) => {
+                            let more = a.len() >= 12;
+                            self.offset += a.len();
+                            (a, more, String::new())
+                        }
+                        Reply::Combined(a, m, w) => {
+                            self.offset += 12;
+                            (a, m, w)
+                        }
+                        _ => unreachable!(),
+                    };
                     let year = &self.last.as_ref().unwrap().1;
-                    self.offset += albums.len();
-                    self.more = albums.len() >= 12;
+                    self.more = more;
                     let mut albums = albums;
                     if self.selected > 1 {
                         albums.sort_by_key(|a| {
@@ -317,6 +413,9 @@ impl Web {
                     } else {
                         format!("{} releases • Select an edition", self.rows.len())
                     };
+                    if !warning.is_empty() {
+                        self.status += &format!(" • {warning}");
+                    }
                 }
                 Ok(Reply::Tracks(list)) => {
                     if let Some(i) = self.queue.pop_front() {
@@ -329,6 +428,13 @@ impl Web {
                         }
                     }
                 }
+                Ok(Reply::Back(bytes)) => match texture(ctx, &bytes) {
+                    Ok(tex) => {
+                        self.back = Some((bytes, tex));
+                        self.status = "Back cover ready for export only".into();
+                    }
+                    Err(e) => self.status = e.to_string(),
+                },
                 Ok(Reply::Art(bytes)) => match texture(ctx, &bytes) {
                     Ok(tex) => {
                         self.picture = Some((bytes, tex));
@@ -354,13 +460,7 @@ impl Web {
             let album = self.rows[i].album.clone();
             self.status = format!("Loading {} • {} remaining", album.name, self.queue.len());
             let token = self.token.clone();
-            self.start(move || {
-                if let Some(id) = album.id.strip_prefix("d:") {
-                    discogs::tracks(id, &token)
-                } else {
-                    tracks(&album)
-                }
-            });
+            self.start(move || sources::load(&album, &token));
         }
     }
     fn compare(&mut self, ui: &mut Ui, height: f32) {
@@ -371,7 +471,13 @@ impl Web {
             ui.label("Select a release, then load its tracks to compare tags.");
             return;
         };
-        let release = &mut self.rows[index];
+        let (before, rest) = self.rows.split_at_mut(index);
+        let (release, after) = rest.split_first_mut().unwrap();
+        let alternatives: Vec<_> = before
+            .iter()
+            .chain(after.iter())
+            .filter(|r| !r.tracks.is_empty())
+            .collect();
         let tracks = &mut release.tracks;
         if tracks.is_empty() {
             if !self.audit {
@@ -524,7 +630,67 @@ impl Web {
                                         .on_hover_text("Use this field for all matched tracks");
                                     let old = song.map(|s| s.tags[key].as_str()).unwrap_or("");
                                     comparison_cell(ui, old, column, false);
-                                    if key == 1 {
+                                    if !alternatives.is_empty() {
+                                        let base = matching::values(&release.album, t)[slot];
+                                        let source = self.sources[slot].as_ref().and_then(|id| {
+                                            alternatives.iter().find(|r| &r.album.id == id)
+                                        });
+                                        let shown = source
+                                            .map(|r| {
+                                                sources::value(r, t, slot)
+                                                    .unwrap_or("No unique match")
+                                            })
+                                            .unwrap_or(base)
+                                            .to_string();
+                                        let base = base.to_string();
+                                        ui.horizontal(|ui| {
+                                            ComboBox::from_id_salt(("source", slot))
+                                                .width(85.)
+                                                .selected_text(
+                                                    source
+                                                        .map(|r| provider_name(&r.album))
+                                                        .unwrap_or("Selected"),
+                                                )
+                                                .show_ui(ui, |ui| {
+                                                    ui.selectable_value(
+                                                        &mut self.sources[slot],
+                                                        None,
+                                                        format!("Selected • {base}"),
+                                                    );
+                                                    for r in &alternatives {
+                                                        let value = sources::value(r, t, slot);
+                                                        ui.add_enabled_ui(value.is_ok(), |ui| {
+                                                            ui.selectable_value(
+                                                                &mut self.sources[slot],
+                                                                Some(r.album.id.clone()),
+                                                                format!(
+                                                                    "{} • {} • {} • {}",
+                                                                    provider_name(&r.album),
+                                                                    value.unwrap_or(
+                                                                        "No unique match"
+                                                                    ),
+                                                                    r.album.name,
+                                                                    r.album.id
+                                                                ),
+                                                            );
+                                                        });
+                                                    }
+                                                });
+                                            if key == 1 && source.is_none() {
+                                                ui.add(
+                                                    TextEdit::singleline(&mut t.title)
+                                                        .desired_width((column - 108.).max(72.)),
+                                                );
+                                            } else {
+                                                comparison_cell(
+                                                    ui,
+                                                    &shown,
+                                                    (column - 108.).max(72.),
+                                                    !shown.is_empty() && old != shown,
+                                                );
+                                            }
+                                        });
+                                    } else if key == 1 {
                                         ui.add(
                                             TextEdit::singleline(&mut t.title)
                                                 .desired_width(column - 10.),
@@ -582,6 +748,52 @@ impl Web {
             self.zoom = false;
         }
     }
+    fn source_options(&mut self, ui: &mut Ui) {
+        ui.selectable_value(&mut self.provider, Provider::Combined, "Combined")
+            .on_hover_text(
+                "Search iTunes and MusicBrainz together. Includes Discogs when a token is set.",
+            );
+        if ui.button("Clear search cache").clicked() {
+            sources::clear();
+            self.status = "Search and track cache cleared".into();
+        }
+        if ui
+            .checkbox(&mut self.high, "High resolution")
+            .on_hover_text("Try original MusicBrainz or 3000 px iTunes art before standard size")
+            .changed()
+        {
+            self.picture = None;
+            self.use_art = false;
+        }
+        if let Some(i) = self.choice {
+            let a = &self.rows[i].album;
+            if a.cover.starts_with("https://coverartarchive.org/release/")
+                && a.cover.ends_with("/front-500")
+                && !self.audit
+                && !self.local.is_empty()
+            {
+                if let Some((bytes, t)) = &self.back {
+                    preview(ui, Some(t), 38.);
+                    if ui.button("Save back cover").clicked() {
+                        self.status = match sources::save_back(&self.local, bytes) {
+                            Ok(p) => format!("Saved {}", p.display()),
+                            Err(e) => format!("{e:#}"),
+                        };
+                    }
+                } else if ui.button("Get back cover").clicked() {
+                    let mut back = a.clone();
+                    back.cover = back.cover.replace("/front-500", "/back-500");
+                    back.group.clear();
+                    self.start(move || {
+                        let Reply::Art(data) = art(&back)? else {
+                            anyhow::bail!("No back cover")
+                        };
+                        Ok(Reply::Back(data))
+                    });
+                }
+            }
+        }
+    }
     fn ui(&mut self, ui: &mut Ui) {
         if self.saving {
             return;
@@ -595,7 +807,33 @@ impl Web {
                     ui.label("Embed new front cover");
                 });
             }
-            ui.label("After all files pass verification, temporary backups are deleted. This online edit cannot be undone.");
+            if let Some(r) = self.choice.and_then(|i| self.rows.get(i)) {
+                ui.label(format!(
+                    "{} • {} • {}",
+                    provider_name(&r.album),
+                    r.album.name,
+                    r.album.id
+                ));
+            }
+            if self.retain {
+                ui.label("Keep originals enabled • Backups retained for Undo.");
+            } else {
+                ui.label("After verification temporary backups are deleted. This online edit cannot be undone.");
+            }
+            for (i, id) in self.sources.iter().enumerate() {
+                if self.fields[i] {
+                    if let Some(id) = id {
+                        if let Some(source) = self.rows.iter().find(|r| r.album.id == *id) {
+                            ui.label(format!(
+                                "{} • {} • {}",
+                                LABEL[matching::IMPORT[i]],
+                                provider_name(&source.album),
+                                id
+                            ));
+                        }
+                    }
+                }
+            }
             ui.horizontal(|ui| {
                 if ui
                     .button(if self.folder {
@@ -640,6 +878,26 @@ impl Web {
                 .request_repaint_after(std::time::Duration::from_millis(80));
         }
         let busy = self.pending.is_some();
+        if !self.groups.is_empty() {
+            ui.add_enabled_ui(!busy, |ui| {
+                let mut group = self.group;
+                ComboBox::from_id_salt("scope")
+                    .selected_text(format!(
+                        "Album {} of {} • {}",
+                        group + 1,
+                        self.groups.len(),
+                        self.groups[group].0.display()
+                    ))
+                    .show_ui(ui, |ui| {
+                        for (i, (path, _)) in self.groups.iter().enumerate() {
+                            ui.selectable_value(&mut group, i, path.display().to_string());
+                        }
+                    });
+                if self.group != group {
+                    self.select_group(group);
+                }
+            });
+        }
         let mut find = false;
         ui.horizontal_top(|ui| {
             ui.add_enabled_ui(!busy, |ui| {
@@ -731,6 +989,7 @@ impl Web {
                 ui.selectable_value(&mut self.provider, Provider::Apple, "iTunes");
                 ui.selectable_value(&mut self.provider, Provider::MusicBrainz, "MusicBrainz");
                 ui.selectable_value(&mut self.provider, Provider::Discogs, "Discogs");
+                self.source_options(ui);
                 if self.provider != previous {
                     self.rows.clear();
                     self.choose(None);
@@ -1076,7 +1335,8 @@ impl Web {
             if fetch_art {
                 let a = self.rows[i].album.clone();
                 self.status = "Downloading cover…".into();
-                self.start(move || art(&a));
+                let high = self.high;
+                self.start(move || if high { sources::high_res(&a) } else { art(&a) });
             } else if load && active && (use_tags || self.use_art) {
                 if use_tags && self.rows[i].tracks.is_empty() {
                     self.load_after = true;
@@ -1159,6 +1419,7 @@ impl App {
         if web.selected == 0 {
             web.status = "Check tracks before opening F9 to apply changes.".into();
         }
+        web.group_albums(self.browser.focus.as_deref());
         self.web = Some(web);
     }
     pub fn audit_search(&mut self, artist: String, title: String, year: String, provider: usize) {
@@ -1190,12 +1451,18 @@ impl App {
         } else {
             None
         };
+        let (album, merged) = sources::merge(row, &web.rows, &web.fields, &web.sources)?;
+        let songs = if web.groups.is_empty() {
+            self.songs.iter().filter(|s| s.selected).cloned().collect()
+        } else {
+            web.local.clone()
+        };
         let plan = App {
             root: self.root.clone(),
-            songs: self.songs.iter().filter(|s| s.selected).cloned().collect(),
+            songs,
             tab: 3,
-            album: Some(row.album.clone()),
-            tracks: if tracks { row.tracks.clone() } else { vec![] },
+            album: Some(album),
+            tracks: if tracks { merged } else { vec![] },
             mapping: matching::Mapping {
                 fields: web.fields,
                 ..web.mapping.clone()
@@ -1230,6 +1497,7 @@ impl App {
             web.selected,
             time(web.seconds)
         );
+        web.retain = self.browser.prefs.retain;
         let title = if web.folder {
             "Embed folder artwork".into()
         } else if web.audit {
@@ -1519,9 +1787,28 @@ fn cover_only_album_batch_and_selected_fields() -> Result<()> {
         song.selected = true;
         app.songs.push(song);
     }
+    let mut grouped = Web::default();
+    for name in ["A/CD 1/01.flac", "A/CD 2/01.flac", "B/01.flac"] {
+        let mut song = app.songs[0].clone();
+        song.path = root.join(name);
+        grouped.local.push(song);
+    }
+    grouped.group_albums(Some(&root.join("B/01.flac")));
+    assert_eq!(grouped.selected, 1);
+    grouped.fields.fill(true);
+    grouped.select_group(0);
+    assert_eq!(grouped.selected, 2);
+    assert!(grouped.fields.iter().all(|v| !*v));
+    assert!(grouped
+        .local
+        .iter()
+        .all(|s| s.path.starts_with(root.join("A"))));
     let mut cursor = std::io::Cursor::new(Vec::new());
     image::DynamicImage::new_rgb8(600, 600).write_to(&mut cursor, image::ImageFormat::Jpeg)?;
     let bytes = cursor.into_inner();
+    let back = sources::save_back(&app.songs, &bytes)?;
+    assert_eq!(back, root.join("Back.jpg"));
+    assert!(sources::save_back(&app.songs, &bytes).is_err());
     let ctx = eg::Context::default();
     let mut web = Web {
         choice: Some(0),

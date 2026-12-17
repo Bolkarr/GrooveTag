@@ -2,11 +2,21 @@
 
 A Linux music tag editor and archive manager written in Rust. Browse nested albums, edit checked fields across thousands of tracks, compare online releases, and verify audio before replacing a file.
 
-**2.0.0-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v2.0.0-rc.1). Development and release work now share one branch, `main`. Use the pinned build instructions below to reproduce this release.
+**2.1.0-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v2.1.0-rc.1). Development and release work now share one branch, `main`. Use the pinned build instructions below to reproduce this release.
 
-[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v2.0.0-rc.1/GrooveTag-2.0.0-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v2.0.0-rc.1/GrooveTag-2.0.0-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.0.0-rc.1)
+[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v2.1.0-rc.1/GrooveTag-2.1.0-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v2.1.0-rc.1/GrooveTag-2.1.0-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.1.0-rc.1)
 
 ![Nested music folders with checkboxes for batch editing](docs/GrooveTag-tree.png)
+
+## Online lookup in 2.1
+
+Use F9 → Combined to search iTunes and MusicBrainz concurrently, plus Discogs if configured. Load two editions and use the field menus to compare and combine values. Track fields require a unique disc and track match. Review one album folder at a time, with CD subfolders grouped together.
+
+High resolution requests larger front artwork with a standard-size fallback. MusicBrainz back covers can be saved separately. A ten-minute memory cache speeds up repeat searches and track requests.
+
+Help → Restart now appears only after a successful AppImage update. The existing status bar shortcut remains available. Both verify the replacement before reopening your music folder.
+
+This is a prerelease. Keep independent backups and check the review before applying changes.
 
 ## Verified saves in 2.0
 
@@ -41,13 +51,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-2.0.0-rc.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-2.0.0-rc.1-x86_64.AppImage
-    ./GrooveTag-2.0.0-rc.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-2.1.0-rc.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-2.1.0-rc.1-x86_64.AppImage
+    ./GrooveTag-2.1.0-rc.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-2.0.0-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-2.1.0-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -55,7 +65,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v2.0.0-rc.1
+    git switch --detach v2.1.0-rc.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 

@@ -1,4 +1,4 @@
-## GrooveTag 2.0 release candidate
+## GrooveTag 2.1 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
 
@@ -36,12 +36,18 @@ For a file named 02 - Café.flac, use Shift+F4 with %6 - %2 to extract track and
 
 Check the files you want to update, then press F9. The search window centers on GrooveTag when it opens. On Wayland without global coordinates, the window appears inside GrooveTag. Some window managers control placement. Every field and the cover start unchecked.
 
-1. Search by artist and album. Clear the year to find reissues. The search terms go to the selected provider.
+For multiple checked folders, choose the album folder at the top. CD 1 and CD 2 share their parent. Check that the selected folder contains only the intended edition. Switching folders resets field and artwork selections. After saving, reopen F9 to review another folder.
+
+1. Search by artist and album. Clear the year to find reissues. Combined sends the query to iTunes and MusicBrainz concurrently and to Discogs when a token is configured. To limit what you share, select one provider. Barcode and direct release ID are single-provider options.
 2. Choose an edition and load its tracks. Drag the horizontal grip to make the track list taller. Drag the vertical grip to adjust the track list width. Select a track to compare **Current file** and **Online release**. The online title is editable. Hover over long values to read them. **Show all local fields** includes the rest of the 82 editor fields for reference.
 3. The up and down arrows reorder online tracks for matching in list order. They never move your files. **Skip** ignores leading online tracks. **Match disc and track numbers** uses positions instead of row order. Check the matched filename before applying.
 4. Check only the fields you want. Each choice applies across the checked files, including hidden ones. **All tags** selects or clears all 11 import fields. A dash means no value is available. Missing online information never clears a local value. **Fill empty fields only** protects populated tags.
 5. For artwork alone, leave the text fields unchecked, click **Get** and then **Embed cover**. Artwork is independent of All tags. Check the edition and image even when you are importing no text.
 6. Choose **Review changes**, inspect the target paths and changes, then **Apply changes**. Watch each file progress through backup, writing, audio verification and installation. Choose **Close** when finished. Packet data and decoded samples are checked separately for each stream before the original is replaced.
+
+Load tracks for two or more editions, then select your base release. Each importable field has a menu showing alternative values and release IDs. Choose a source and check that field to apply it across matched files. Artist, title, disc and track require unique disc and track positions in the alternative edition. Review the source IDs and proposed edits. Switching the base clears source overrides.
+
+Choose **High resolution** before downloading a front cover. GrooveTag tries original Cover Art Archive or 3000 px iTunes artwork. Check pixel dimensions and the size limit before embedding. For a MusicBrainz release with back artwork, use **Get back cover** then **Save back cover**. This creates Back.jpg or Back.png in a single selected folder without overwriting existing files or embedding the back as the front.
 
 Scroll below the tags to compare both images, dimensions and sizes. On the main window choose **To files** under the folder cover to review embedding in checked tracks. **To folder** under file art defaults to Cover.jpg. Use a new JPG or PNG name to avoid overwriting an image.
 
@@ -101,12 +107,12 @@ Open the same library root and choose **Interrupted save • Review backups**. S
 
 From 2.0, the updater requires GitHub’s asset digest and a Sigstore bundle for the exact tag. The first update downloads a pinned Cosign executable into the private cache. If verification fails the existing application stays installed. To verify a manual download with Cosign, download the adjacent signature bundle and run
 
-    cosign verify-blob --bundle GrooveTag-2.0.0-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.0.0-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.0.0-rc.1-x86_64.AppImage
+    cosign verify-blob --bundle GrooveTag-2.1.0-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.1.0-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.1.0-rc.1-x86_64.AppImage
 
 
 Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
 
-Choose **Restart now** in the status bar after an AppImage update to reopen the current folder. Finish active work first. On launch, GrooveTag corrects an older standard GrooveTag-VERSION-x86_64.AppImage name to match the running release. Custom names are preserved. Existing destinations are never replaced. Check Help for the running version and any naming error. Update shortcuts that refer to an old path, or use a stable custom name such as GrooveTag.AppImage. The updater keeps the most recent recognized AppImage backup beside the executable. After the updated build exits normally, the next launch of that same build and path removes the backup. A crash before the first clean exit leaves the backup in place. Linked, modified and unrecognized backup files are left alone. This policy does not remove music recovery files. To roll back, disable updates and copy the backup to a new executable AppImage name before the second launch. Keep the executable in a writable folder. Never start an untrusted download.
+Choose **Help → Restart now** or **Restart now** in the status bar after an AppImage update to reopen the current folder. Finish active work first. On launch, GrooveTag corrects an older standard GrooveTag-VERSION-x86_64.AppImage name to match the running release. Custom names are preserved. Existing destinations are never replaced. Check Help for the running version and any naming error. Update shortcuts that refer to an old path, or use a stable custom name such as GrooveTag.AppImage. The updater keeps the most recent recognized AppImage backup beside the executable. After the updated build exits normally, the next launch of that same build and path removes the backup. A crash before the first clean exit leaves the backup in place. Linked, modified and unrecognized backup files are left alone. This policy does not remove music recovery files. To roll back, disable updates and copy the backup to a new executable AppImage name before the second launch. Keep the executable in a writable folder. Never start an untrusted download.
 
 ## Conversion verification
 

@@ -967,18 +967,7 @@ impl eframe::App for App {
             ui.horizontal_wrapped(|ui| {
                 if self.updater.installed {
                     ui.strong(&self.updater.status);
-                    if ui
-                        .add_enabled(
-                            !busy && !modal && !self.scanning(),
-                            Button::new("Restart now"),
-                        )
-                        .clicked()
-                    {
-                        match self.updater.restart(&self.root) {
-                            Ok(()) => ctx.send_viewport_cmd(ViewportCommand::Close),
-                            Err(e) => self.updater.status = format!("{e:#}"),
-                        }
-                    }
+                    self.restart_button(ui, !busy && !modal);
                 }
                 self.status_bar(ui)
             });

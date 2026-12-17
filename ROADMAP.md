@@ -1,6 +1,6 @@
 # GrooveTag roadmap
 
-**Current public build — [2.0.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.0.0-rc.1)**
+**Current public build — [2.1.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.1.0-rc.1)**
 
 [Release history](CHANGELOG.md) · [Test checklist](TODO.md) · [Guide](GUIDE.md)
 
@@ -13,6 +13,7 @@
 | 1.8 | MP3 synchronized lyrics, saved filters, opt-in change detection | Only GrooveTag timing is replaceable. Watch proposes a reload and leaves files alone. |
 | 1.9 | Incremental SQLite cache, parallel metadata reads, reusable tree and search index, thumbnail memory limit | [Measured on generated tracks](PERFORMANCE.md). Storage and desktop performance vary. |
 | 2.0 | Signed updates, pending save review, optional rollback, retained originals and modification times | Independent metadata checks cover artist, title and album in MP3 and FLAC. Test additional formats and filesystems. |
+| 2.1 | Combined catalog search, cached results, field sources, album folder review, larger covers and Help restart | Back covers export separately. Test more live catalogs and complex editions. |
 
 ## Next decision — stable readiness
 
@@ -29,7 +30,6 @@ These are development priorities. Each release needs regression tests before pub
 
 | Version | Scope | Acceptance checks |
 |---|---|---|
-| 2.1 — Online data | Concurrent provider queries, result caching, edition ranking, per-field comparison across providers, highest-resolution candidates, additional image types and multi-album review | Keep provider attribution and respect rate limits. A cover-only selection leaves text unchanged. |
 | 2.2 — Jobs and conversion | Persistent pauseable queues, user presets, CPU and storage calibration, estimates, conversion reports, post-export gain, portable art limits, playlists, companion files and gapless CUE splitting | Resume after restart, check boundaries and reverify outputs before reuse. |
 | 2.3 — Archive analysis | Cross-format acoustic matches, spectral warnings, AccurateRip and CTDB where applicable, missing and duplicate tracks, artist normalization, quality, lyric and artwork reports, statistics | Use known rips and distinct performances. Surface uncertainty and keep deletion manual. |
 | 2.4 — Desktop workflow | Toolbar and shortcut customization, remembered geometry, spreadsheet editing and paste, drag-and-drop organization, context menus, waveform seeking, task manager, progress estimates and themes | Verify filtered paste, keyboard navigation, high DPI and window placement. |

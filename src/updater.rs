@@ -599,3 +599,23 @@ fn verify_signature(file: &Path, bundle: &Path, version: &Version) -> Result<()>
     );
     Ok(())
 }
+
+#[test]
+fn restart_only_after_successful_install() {
+    let mut u = Updater::default();
+    let ctx = eg::Context::default();
+    assert!(!u.installed);
+    for result in [
+        Ok(None),
+        Err(anyhow::anyhow!("signature rejected")),
+        Ok(Some((Version::new(2, 1, 0), [7; 32]))),
+    ] {
+        let (tx, rx) = channel();
+        let installed = matches!(result, Ok(Some(_)));
+        tx.send(result).unwrap();
+        u.pending = Some(rx);
+        u.poll(&ctx);
+        assert_eq!(u.installed, installed);
+        assert_eq!(u.installed_hash.is_some(), installed);
+    }
+}

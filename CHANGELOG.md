@@ -2,6 +2,16 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [2.1.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.1.0-rc.1) — Combined album search and update restart
+
+Use F9 → Combined to search iTunes and MusicBrainz concurrently, plus Discogs if configured. Load two editions and use the field menus to compare and combine values. Track fields require a unique disc and track match. Review one album folder at a time, with CD subfolders grouped together.
+
+High resolution requests larger front artwork with a standard-size fallback. MusicBrainz back covers can be saved separately. A ten-minute memory cache speeds up repeat searches and track requests.
+
+Help → Restart now appears only after a successful AppImage update. The existing status bar shortcut remains available. Both verify the replacement before reopening your music folder.
+
+This is a prerelease. Keep independent backups and check the review before applying changes.
+
 ## [2.0.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.0.0-rc.1) — Verified saves and recovery
 
 GrooveTag 2.0 RC 1 adds optional batch rollback, modification time preservation and Undo retention for F9 and To files. Reopen the affected folder to review interrupted saves. Rollback is best effort and skips externally changed files. Keep independent backups.

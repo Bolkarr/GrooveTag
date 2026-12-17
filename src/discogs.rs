@@ -116,7 +116,8 @@ fn request(endpoint: &str, token: &str, params: &[(&str, &str)]) -> Result<Value
                 .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)),
         "Enter your Discogs personal token"
     );
-    std::thread::sleep(std::time::Duration::from_millis(1050));
+    static LIMIT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    let _guard = online::pace(&LIMIT, 1050);
     let mut cmd = Command::new("curl");
     cmd.args([
         "-q",

@@ -1315,6 +1315,18 @@ impl App {
     }
 }
 impl App {
+    pub(crate) fn restart_button(&mut self, ui: &mut Ui, idle: bool) {
+        if self.updater.installed
+            && ui
+                .add_enabled(idle && !self.scanning(), Button::new("Restart now"))
+                .clicked()
+        {
+            match self.updater.restart(&self.root) {
+                Ok(()) => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
+                Err(e) => self.updater.status = format!("{e:#}"),
+            }
+        }
+    }
     pub fn menu(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.menu_button("File", |ui| {
@@ -1472,7 +1484,7 @@ impl App {
                 }
             });
             ui.menu_button("Help", |ui| {
-                self.updater.menu(ui, &mut self.browser.prefs.auto_update);
+                self.updater.menu(ui, &mut self.browser.prefs.auto_update);self.restart_button(ui,true);
                 ui.separator();
                 ui.strong(concat!("GrooveTag ", env!("CARGO_PKG_VERSION")));
                 if ui.button("Offline user guide").clicked() {

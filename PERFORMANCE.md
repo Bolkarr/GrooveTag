@@ -1,5 +1,9 @@
 # GrooveTag performance checks
 
+## 2.1 combined search
+
+The opt-in live_combined test searched iTunes and MusicBrainz for Abbey Road in parallel. One run returned 24 rows in 979 ms on the first query and the same count in 0.25 ms on the repeat. This measures query and result handling before rendering. Network latency and catalog contents vary. Run `cargo test --locked live_combined -- --ignored --nocapture` to repeat with network access. The in-memory metadata cache reuses up to 48 entries for ten minutes. Artwork downloads are separate.
+
 ## 2.0 verification and scan results
 
 The isolated cover_only_album_batch_and_selected_fields test took 5.00 s on 1.9 and 3.94 s on 2.0, about 21% less elapsed time in one pair of runs including fixture setup. A single-stream edit now uses four verification processes instead of six. Packet and PCM hashes use separate outputs.

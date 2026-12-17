@@ -2,7 +2,7 @@
 
 Checked items are available in a public prerelease. Open items are proposed work. See [release history](CHANGELOG.md) and [milestone goals](ROADMAP.md).
 
-## Available through 2.0 RC 1
+## Available through 2.1 RC 1
 
 - [x] Browse recursive folders, select branches, filter files and resize columns.
 - [x] Edit checked tags, import and rename by mask, embed artwork and inspect legacy ID3.
@@ -32,7 +32,15 @@ Checked items are available in a public prerelease. Open items are proposed work
 - [x] Require tagged workflow signatures for subsequent AppImage updates.
 - [ ] Extend independent checks to additional fields and containers. Test power loss on removable and mounted storage.
 
-See the [2.1–2.5 plan](ROADMAP.md#planned-releases) for the next engineering priorities.
+## 2.1 online review
+
+- [x] Search providers concurrently and cache successful metadata responses.
+- [x] Choose a source per field and reject ambiguous disc and track mappings.
+- [x] Review by folder, request high-resolution fronts and export available back covers.
+- [x] Show Restart now in Help after a verified installation.
+- [ ] Check authenticated Discogs results and multi-disc compilations across catalogs.
+
+See the [2.2–2.5 plan](ROADMAP.md#planned-releases) for the next engineering priorities.
 
 ## Stable release checks
 

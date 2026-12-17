@@ -26,16 +26,26 @@ pub struct Track {
     pub number: String,
     pub seconds: Option<u64>,
 }
+#[derive(Clone)]
 pub enum Reply {
+    Combined(Vec<Album>, bool, String),
     Albums(Vec<Album>),
     Tracks(Vec<Track>),
     Art(Vec<u8>),
+    Back(Vec<u8>),
 }
 
 pub(crate) fn fetch(url: &str, query: Option<&str>) -> Result<Vec<u8>> {
-    if url.contains("musicbrainz.org") {
-        thread::sleep(Duration::from_millis(1100));
-    }
+    // Keep each service serialized even if a previous search was stopped.
+    static MB: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    static APPLE: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    let _guard = if url.starts_with("https://musicbrainz.org/") {
+        Some(pace(&MB, 1100))
+    } else if url.starts_with("https://itunes.apple.com/") {
+        Some(pace(&APPLE, 3050))
+    } else {
+        None
+    };
     let mut cmd = Command::new("curl");
     cmd.args([
         "-q",
@@ -242,4 +252,16 @@ pub fn art(a: &Album) -> Result<Reply> {
         }
     })?;
     Ok(Reply::Art(bytes))
+}
+
+pub(crate) fn pace(
+    lock: &'static std::sync::Mutex<Option<std::time::Instant>>,
+    ms: u64,
+) -> std::sync::MutexGuard<'static, Option<std::time::Instant>> {
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(t) = *guard {
+        thread::sleep(Duration::from_millis(ms).saturating_sub(t.elapsed()));
+    }
+    *guard = Some(std::time::Instant::now());
+    guard
 }
