@@ -718,3 +718,100 @@ fn timed_rename_and_undo() -> Result<()> {
     assert_eq!(std::fs::read_to_string(&b)?, "existing");
     Ok(())
 }
+
+#[test]
+fn cleanup_checks_entire_batch_before_removing_originals() -> Result<()> {
+    use std::fs;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let first = root.join("one.flac");
+    assert!(Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=0.1"])
+        .arg(&first)
+        .status()?
+        .success());
+    let second = root.join("two.flac");
+    fs::copy(&first, &second)?;
+    let mut jobs = Vec::new();
+    for dest in [first, second.clone()] {
+        let song = read(&dest)?;
+        let mut tags = song.tags.clone();
+        tags[0] = "Changed".into();
+        jobs.push(Job {
+            song,
+            tags,
+            dest,
+            target: None,
+        });
+    }
+    let journal = super::archive::journal(root, &jobs, false)?;
+    let expected = stamp(&journal)?;
+    let unrelated = journal.parent().unwrap().join("other.journal");
+    fs::write(&unrelated, b"keep")?;
+    let saved = jobs
+        .iter()
+        .map(|job| apply(root, job, None))
+        .collect::<Result<Vec<_>>>()?;
+    let mut wrong = expected;
+    wrong[1] += 1;
+    assert!(super::cleanup_batch(&journal, wrong, &saved).is_err());
+    for u in &saved {
+        u.check_cleanup(journal.parent().unwrap())?;
+    }
+    fs::write(&second, b"external change")?;
+    assert!(super::cleanup_batch(&journal, expected, &saved).is_err());
+    assert!(journal.exists());
+    saved[0].check_cleanup(journal.parent().unwrap())?;
+    assert_eq!(fs::read(&unrelated)?, b"keep");
+    assert_eq!(fs::read(second)?, b"external change");
+    Ok(())
+}
+
+#[test]
+fn late_stop_retains_recovery_after_last_worker_finishes() -> Result<()> {
+    use super::{App, Batch, WriteEvent};
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let path = root.join("before.flac");
+    assert!(Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=0.1"])
+        .arg(&path)
+        .status()?
+        .success());
+    let song = read(&path)?;
+    let dest = root.join("after.flac");
+    let job = Job {
+        tags: song.tags.clone(),
+        song,
+        dest: dest.clone(),
+        target: None,
+    };
+    let journal = super::archive::journal(root, std::slice::from_ref(&job), false)?;
+    let saved = apply(root, &job, None)?;
+    let (tx, receive) = std::sync::mpsc::channel();
+    tx.send(WriteEvent::Saved(0, saved)).unwrap();
+    tx.send(WriteEvent::Done).unwrap();
+    let mut app = App {
+        root: root.into(),
+        progress: vec![(dest, 0)],
+        writing: Some(Batch {
+            receive,
+            stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            total: 1,
+            completed: 0,
+            saved: vec![],
+            errors: vec![],
+            cleanup: true,
+            journal_stamp: stamp(&journal)?,
+            journal: journal.clone(),
+        }),
+        ..Default::default()
+    };
+    wait_scan(&mut app);
+    assert!(journal.exists());
+    assert_eq!(app.undo.len(), 1);
+    app.revert()?;
+    wait_scan(&mut app);
+    assert!(path.exists());
+    Ok(())
+}

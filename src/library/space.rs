@@ -6,12 +6,20 @@ fn available(p: &Path) -> Result<u64> {
     Ok(s.f_bavail.saturating_mul(s.f_frsize))
 }
 pub fn preflight(root: &Path, jobs: &[Job], cover: Option<&[u8]>) -> Result<()> {
-    check(root, jobs, cover, available)
+    preflight_workers(root, jobs, cover, 1)
+}
+pub fn preflight_workers(
+    root: &Path,
+    jobs: &[Job],
+    cover: Option<&[u8]>,
+    workers: usize,
+) -> Result<()> {
+    check(root, jobs, cover, workers, available)
 }
 #[derive(Default)]
 struct Budget {
     retained: u128,
-    stage: u128,
+    stages: Vec<u128>,
     free: u64,
     path: PathBuf,
 }
@@ -19,6 +27,7 @@ fn check(
     root: &Path,
     jobs: &[Job],
     cover: Option<&[u8]>,
+    workers: usize,
     free: impl Fn(&Path) -> Result<u64>,
 ) -> Result<()> {
     let backup = root.join(".groovetag-backups");
@@ -52,11 +61,21 @@ fn check(
                 v.free = free(dir)?;
             }
             v.retained += keep;
-            v.stage = v.stage.max(temp);
+            // Each in-place writer may need both a stage and a rollback copy.
+            if temp > 0 {
+                let peak = if job.dest == job.song.path {
+                    temp * 2
+                } else {
+                    temp
+                };
+                v.stages.push(peak);
+                v.stages.sort_unstable_by(|a, b| b.cmp(a));
+                v.stages.truncate(workers.max(1));
+            }
         }
     }
     for v in volumes.values() {
-        let need = v.retained + v.stage + 1024 * 1024;
+        let need = v.retained + v.stages.iter().sum::<u128>() + 1024 * 1024;
         ensure!(need<=v.free as u128,"Insufficient space on {} • estimated {} MiB needed for backup and staging, {} MiB available",v.path.display(),need.div_ceil(1048576),v.free>>20);
     }
     Ok(())
@@ -83,9 +102,25 @@ fn low_space_blocks_before_backup() -> Result<()> {
         tags: Fields::default(),
     };
     let jobs = [job];
-    assert!(check(dir.path(), &jobs, None, |_| Ok(2 << 20)).is_err());
-    check(dir.path(), &jobs, None, |_| Ok(4 << 20))?;
-    assert!(check(dir.path(), &jobs, Some(&vec![0; 2 << 20]), |_| Ok(4 << 20)).is_err());
+    assert!(check(dir.path(), &jobs, None, 1, |_| Ok(2 << 20)).is_err());
+    check(dir.path(), &jobs, None, 1, |_| Ok(5 << 20))?;
+    assert!(check(dir.path(), &jobs, Some(&vec![0; 2 << 20]), 1, |_| Ok(
+        5 << 20
+    ))
+    .is_err());
+    let mut second = jobs[0].song.clone();
+    second.path = dir.path().join("second.mp3");
+    let jobs = [
+        jobs.into_iter().next().unwrap(),
+        Job {
+            dest: second.path.clone(),
+            song: second,
+            tags: Fields::default(),
+            target: None,
+        },
+    ];
+    check(dir.path(), &jobs, None, 1, |_| Ok(6 << 20))?;
+    assert!(check(dir.path(), &jobs, None, 2, |_| Ok(6 << 20)).is_err());
     assert_eq!(fs::read(p)?, b"unchanged");
     assert!(!dir.path().join(".groovetag-backups").exists());
     Ok(())

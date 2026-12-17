@@ -1,6 +1,6 @@
 # GrooveTag roadmap
 
-**Current public build — [1.5.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.5.0-rc.1)**
+**Current public build — [1.5.0-rc.2](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.5.0-rc.2)**
 
 The 1.5 release candidate includes timed lyrics, read-only rule previews and changes to F9 positioning and AppImage rollback. The [changelog](CHANGELOG.md) covers every public prerelease since 0.3. The [checklist](TODO.md) tracks remaining tests and implementation work.
 
@@ -11,7 +11,7 @@ Protecting the collection comes first. Proposed release checks, in priority orde
 1. **Prove recovery.** Exercise a disposable multi-disc album on local storage and a Nextcloud mount. Interrupt parallel cover writes, disconnect storage and exhaust free space. Each file must have an identifiable outcome. A failed or partial batch must retain the originals needed for recovery.
 2. **Check everyday workflows.** Verify folder selection with collapsed and filtered rows, cover-only imports, both comparison dividers, automatic refresh and F9 placement on offset monitors. Test the Wayland fallback separately.
 3. **Test installation and rollback.** Check upgrades from 1.4, custom executable names, Restart now, crashes, clean exits and the second launch. Verify released checksums on clean Linux installations.
-4. **Reconcile the source branches.** Review the outstanding [pull requests](https://github.com/Bolkarr/GrooveTag/pulls), resolve documentation overlaps and verify that a fresh default-branch build matches the intended release before advertising it as current.
+4. **Repeat regression checks on main.** RC 2 consolidated all 19 feature branches. Compare future tagged builds with the previous release and retain recovery, folder tree, cover-only and updater tests.
 
 ## Proposed milestones after 1.5
 

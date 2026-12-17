@@ -9,7 +9,7 @@ use lofty::{
     tag::Tag,
 };
 use regex::Regex;
-pub use space::preflight;
+pub use space::{preflight, preflight_workers};
 use std::{
     collections::HashSet,
     fs,
@@ -51,7 +51,7 @@ pub struct Undo {
     version: [u64; 4],
 }
 
-fn stamp(p: &Path) -> Result<[u64; 4]> {
+pub(crate) fn stamp(p: &Path) -> Result<[u64; 4]> {
     let m = p.symlink_metadata()?;
     ensure!(m.is_file() && m.nlink() == 1, "Linked files are skipped");
     Ok([m.ino(), m.len(), m.ctime() as _, m.ctime_nsec() as _])
@@ -556,13 +556,17 @@ pub fn apply_progress(
     })
 }
 impl Undo {
-    pub fn discard_verified(&self, dir: &Path) -> Result<()> {
+    pub fn check_cleanup(&self, dir: &Path) -> Result<()> {
         ensure!(
             self.backup.starts_with(dir)
                 && stamp(&self.backup)? == self.backup_stamp
                 && stamp(&self.dest)? == self.version,
             "File changed since verification"
         );
+        Ok(())
+    }
+    pub fn discard_verified(&self, dir: &Path) -> Result<()> {
+        self.check_cleanup(dir)?;
         fs::remove_file(&self.backup)?;
         for parent in self.backup.ancestors().skip(1) {
             if parent == dir || fs::remove_dir(parent).is_err() {

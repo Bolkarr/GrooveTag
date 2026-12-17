@@ -2,6 +2,12 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [1.5.0-rc.2](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.5.0-rc.2) — Safer batch recovery
+
+GrooveTag now estimates staging and rollback space for simultaneous writes on each filesystem. F9 and To files check the journal and every saved file and backup for changes before removing any originals. Stopping retains recovery data even if all workers finish. Uninterrupted, verified batches still clean up their own temporary backups.
+
+All previous releases are preserved in the history of the single main branch. This is a release candidate. Test with copies before editing a collection, especially on a sync mount.
+
 ## [1.5.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.5.0-rc.1) — Timed lyrics and automation
 
 Edit and shift UTF-8 LRC timestamps, follow playback and save a new timed copy. Review batch LRCLIB matches before saving. Matching LRC files follow rename and Undo. Preview rules as JSON Lines with `--preview-rules`. F9 centers relative to GrooveTag on X11 and uses an in-app fallback on Wayland. The updater keeps one recognized rollback copy until the next launch after a clean exit of the updated build at the same path.

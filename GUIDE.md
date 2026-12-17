@@ -45,7 +45,7 @@ Check the files you want to update, then press F9. The search window centers on 
 
 Scroll below the tags to compare both images, dimensions and sizes. On the main window choose **To files** under the folder cover to review embedding in checked tracks. **To folder** under file art defaults to Cover.jpg. Use a new JPG or PNG name to avoid overwriting an image.
 
-F9 and To files use up to four workers based on CPU availability. Stop prevents new jobs and allows active jobs to finish. A fully verified batch removes its own temporary originals and journal, so Undo cannot restore that batch. Other recovery data stays in place. After refresh the checked tracks and focused image reflect the saved files.
+F9 and To files use up to four workers based on CPU availability. Stop prevents new jobs and allows active jobs to finish. Stopping retains recovery files even when the final worker finishes. Before cleanup, GrooveTag checks the journal, backups and installed files for changes. A fully verified, uninterrupted batch removes its own temporary originals and journal, so Undo cannot restore that batch. Other recovery data stays in place. After refresh the checked tracks and focused image reflect the saved files.
 
 For lyrics, open F5 and choose Lyrics. Check artist and title before searching. Export timed lyrics to an LRC file for karaoke. Sidecar exports are separate from tag undo.
 
@@ -71,7 +71,7 @@ Playlist → Playback and playlists can queue checked tracks in list order. Load
 
 ## Recovery
 
-The space estimate includes full backups, temporary staging and room for metadata. Quotas, concurrent writes and format overhead can still cause failure. Stop lets active files finish. Earlier successful files stay changed. Successful F9 and To files writes clean up their own backups and have no Undo. For manual edits, Undo restores the last recorded batch while its backups and installed files remain unchanged. Exit normally to retain Undo across restarts.
+The space estimate includes full backups, room for metadata and space for concurrent staging and possible rollback copies. Quotas, concurrent writes and format overhead can still cause failure. Stop lets active files finish. Earlier successful files stay changed. Successful F9 and To files writes clean up their own backups and have no Undo. For manual edits, Undo restores the last recorded batch while its backups and installed files remain unchanged. Exit normally to retain Undo across restarts.
 
 After interruption, refresh and check the original tracks. Open Archive tools → History. For a tag-only batch, select its journal and preview Resume or Restore journal. For moves and artwork, inspect retained originals under .groovetag-backups. Conversion leaves the source in its original location. Copy originals to a separate location before resolving conflicts. Never delete that folder while recovery is pending.
 

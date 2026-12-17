@@ -299,7 +299,11 @@ impl App {
         ensure!(self.writing.is_none(), "A write is already in progress");
         let jobs = std::mem::take(&mut self.jobs);
         validate(&self.root, &jobs)?;
-        preflight(&self.root, &jobs, self.cover.as_deref())?;
+        let count = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(if cleanup { 4 } else { 1 })
+            .min(jobs.len());
+        preflight_workers(&self.root, &jobs, self.cover.as_deref(), count)?;
         let journal = archive::journal(&self.root, &jobs, self.cover.is_some())?;
         if matches!(self.tab, 0 | 2) {
             let history = &mut self.browser.prefs.history[self.tab / 2];
@@ -315,16 +319,13 @@ impl App {
         self.progress = jobs.iter().map(|j| (j.dest.clone(), 0)).collect();
         let flag = stop.clone();
 
+        let journal_stamp = stamp(&journal)?;
         let journal_path = journal.clone();
         std::thread::Builder::new()
             .name("verified-writes".into())
             .spawn(move || {
                 use std::sync::atomic::{AtomicUsize, Ordering};
                 let next = AtomicUsize::new(0);
-                let count = std::thread::available_parallelism()
-                    .map_or(1, usize::from)
-                    .min(if cleanup { 4 } else { 1 })
-                    .min(total);
                 std::thread::scope(|scope| {
                     for _ in 0..count {
                         scope.spawn(|| loop {
@@ -368,6 +369,7 @@ impl App {
             saved: vec![],
             cleanup,
             journal: journal_path,
+            journal_stamp,
         });
         Ok(())
     }
@@ -418,21 +420,19 @@ impl App {
         {
             self.browser.focus = self.progress.iter().find(|r| r.1 == 5).map(|r| r.0.clone());
         }
-        if b.cleanup && b.completed == b.total && b.errors.is_empty() {
-            let dir = b.journal.parent().unwrap();
-            if let Err(e) = b
-                .saved
-                .iter()
-                .try_for_each(|u| u.discard_verified(dir))
-                .and_then(|_| Ok(fs::remove_file(&b.journal)?))
-            {
-                b.errors.push(format!("Backup cleanup incomplete • {e}"));
-            } else {
-                let _ = fs::remove_dir(dir);
+        let stopped = b.stop.load(std::sync::atomic::Ordering::Acquire);
+        if stopped && b.errors.is_empty() {
+            status.push_str(" • Stopped");
+        }
+        if b.cleanup && !stopped && b.completed == b.total && b.errors.is_empty() {
+            if let Err(e) = cleanup_batch(&b.journal, b.journal_stamp, &b.saved) {
+                b.errors.push(format!("Backup cleanup incomplete • {e:#}"));
             }
-        } else if !b.saved.is_empty() {
-            self.undo = b.saved;
-            status.push_str(" • Originals in .groovetag-backups");
+        } else {
+            if !b.saved.is_empty() {
+                self.undo = b.saved;
+            }
+            status.push_str(" • Recovery data in .groovetag-backups");
         }
         if !b.errors.is_empty() {
             status.push_str(&format!(" • {}", b.errors.join("\n")));
@@ -1308,6 +1308,28 @@ enum WriteEvent {
     Failed(usize, String),
     Done,
 }
+fn cleanup_batch(journal: &Path, expected: [u64; 4], saved: &[Undo]) -> Result<()> {
+    let dir = journal.parent().context("Missing journal folder")?;
+    ensure!(
+        dir.symlink_metadata()?.is_dir() && stamp(journal)? == expected,
+        "Journal changed since saving"
+    );
+    // Validate the entire batch before discarding even the first original.
+    for u in saved {
+        u.check_cleanup(dir)
+            .with_context(|| u.destination().display().to_string())?;
+    }
+    for u in saved {
+        u.discard_verified(dir)?;
+    }
+    ensure!(
+        stamp(journal)? == expected,
+        "Journal changed during cleanup"
+    );
+    fs::remove_file(journal)?;
+    let _ = fs::remove_dir(dir);
+    Ok(())
+}
 struct Batch {
     receive: Receiver<WriteEvent>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -1317,4 +1339,5 @@ struct Batch {
     errors: Vec<String>,
     cleanup: bool,
     journal: PathBuf,
+    journal_stamp: [u64; 4],
 }

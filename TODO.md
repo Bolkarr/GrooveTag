@@ -14,6 +14,9 @@ Checked items are available in a public prerelease. Open items are proposed work
 - [x] Search lyrics, edit timed sidecars, include matching LRC in rename and preview rules from the command line.
 - [x] Package AppImage, DEB and RPM. Offer AppImage update, restart and limited rollback.
 
+- [x] Consolidate development on main and preserve release history.
+- [x] Test concurrent disk space estimates, late cancellation and changes to files or journals before cleanup.
+
 ## 1.5 release checks
 
 - [ ] Reproduce an eleven-track FLAC cover-only save on a disposable Nextcloud album. Verify every cover, untouched field and audio digest after reopening.
@@ -23,7 +26,7 @@ Checked items are available in a public prerelease. Open items are proposed work
 - [ ] Test update and rollback after a crash and two normal launches. Preserve custom paths, modified backups and unrelated files.
 - [ ] Check LRC timing, same-stem conflicts, Undo and rule previews on Unicode paths. Confirm previews leave the library unchanged.
 - [ ] Test live catalog lookups and AcoustID with a private application key. Record provider failures without exposing credentials.
-- [ ] Verify package installation, upgrades and removal on clean desktops. Compare default-branch and tagged builds after integration.
+- [ ] Verify package installation, upgrades and removal on clean desktops.
 
 ## Proposed follow-up
 
