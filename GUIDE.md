@@ -1,0 +1,174 @@
+## GrooveTag 1.5 release candidate
+
+Use Help to check your running version. This guide covers the 1.5 RC features.
+
+## First album
+
+Start with a copy of one album and keep an independent backup. Install FFmpeg and FFprobe for verified saves, FFplay for playback and curl for web searches. Open a folder in the address bar. GrooveTag includes non-hidden subfolders automatically and skips symlinks. Use the header checkbox to select all matching tracks, including collapsed branches. A filter can hide checked tracks. Use Show All before applying a batch.
+
+## Batch editing a collection
+
+1. Open **Country** and wait for scanning to finish. The file list follows the folders on disk, for example **Artist → Album → CD 1 → 01.flac**. Folders without supported tracks are omitted. Sort headers sort tracks within each folder.
+2. Click a folder name or its plus/minus control to expand or collapse it. The checkbox at the left selects the matching tracks in that branch at every depth. Counts include collapsed tracks. A dash marks a partial selection.
+3. For the whole collection, clear filters with **Show All** and check the box beside **File name**. When filtering, checkbox changes apply only to matching tracks. Previously checked tracks outside the filter remain checked and will also be edited.
+4. Choose **Multi File Tag Editor** (Ctrl+F4), check only **Genre**, enter **Country** and click **Save Tags**. Check the paths, track count and changed fields before **Apply changes**. Keep the drive connected until verification finishes.
+
+
+## Shortcuts
+
+F4 — Rename files from tags.
+Ctrl+F4 — Edit multiple tracks.
+Shift+F4 — Read tags from filenames and folders.
+F5 or double-click — Edit the focused track.
+Ctrl+F5 — Open all supported fields for checked tracks.
+F8 — Hide or show the tool panel.
+F9 — Search online releases.
+F10 — Identify checked tracks by fingerprint.
+Ctrl-click toggles a row. Shift-click selects a range. Shift-click a column heading to extend the sort.
+
+## Tag and rename
+
+Check only the fields you intend to edit. A checked empty value clears that field. Review numbering, trim and swap settings too. Use Preview to inspect every change. Apply in the editor can save immediately. Wait for verification before starting another operation.
+
+For a file named 02 - Café.flac, use Shift+F4 with %6 - %2 to extract track and title. To organize by album artist and album, use F4 with %aa/%3/%6 - %2. The extension is automatic. Nested paths start at the open folder. Resolve missing values and duplicate destinations before saving.
+
+## Online lookup and artwork
+
+Check the files you want to update, then press F9. The search window centers on GrooveTag when it opens. On Wayland without global coordinates, the window appears inside GrooveTag. Some window managers control placement. Every field and the cover start unchecked.
+
+1. Search by artist and album. Clear the year to find reissues. The search terms go to the selected provider.
+2. Choose an edition and load its tracks. Drag the horizontal grip to make the track list taller. Drag the vertical grip to adjust the track list width. Select a track to compare **Current file** and **Online release**. The online title is editable. Hover over long values to read them. **Show all local fields** includes the rest of the 77 editor fields for reference.
+3. The up and down arrows reorder online tracks for matching in list order. They never move your files. **Skip** ignores leading online tracks. **Match disc and track numbers** uses positions instead of row order. Check the matched filename before applying.
+4. Check only the fields you want. Each choice applies across the checked files, including hidden ones. **All tags** selects or clears all 11 import fields. A dash means no value is available. Missing online information never clears a local value. **Fill empty fields only** protects populated tags.
+5. For artwork alone, leave the text fields unchecked, click **Get** and then **Embed cover**. Artwork is independent of All tags. Check the edition and image even when you are importing no text.
+6. Choose **Review changes**, inspect the target paths and changes, then **Apply changes**. Watch each file progress through backup, writing, audio verification and installation. Choose **Close** when finished. Packet data and decoded samples are checked separately for each stream before the original is replaced.
+
+Scroll below the tags to compare both images, dimensions and sizes. On the main window choose **To files** under the folder cover to review embedding in checked tracks. **To folder** under file art defaults to Cover.jpg. Use a new JPG or PNG name to avoid overwriting an image.
+
+F9 and To files use up to four workers based on CPU availability. Stop prevents new jobs and allows active jobs to finish. A fully verified batch removes its own temporary originals and journal, so Undo cannot restore that batch. Other recovery data stays in place. After refresh the checked tracks and focused image reflect the saved files.
+
+For lyrics, open F5 and choose Lyrics. Check artist and title before searching. Export timed lyrics to an LRC file for karaoke. Sidecar exports are separate from tag undo.
+
+## Timed lyrics and automation
+
+**F5 → Lyrics** opens the single-track editor. **Open matching LRC** loads a UTF-8 file with the song’s stem and the lowercase .lrc extension. Alternatively search LRCLIB and choose **Edit timing**. Edit timestamps such as `[00:12.500]` alongside the lyrics. Multiple timestamps on a line are supported. **Play from start** launches FFplay and highlights the current line using elapsed time. Device startup latency may affect the preview. Click a line to stop and inspect its time. A positive shift in milliseconds delays the lyrics. **Save timed copy** writes song.lrc or song.edited.lrc when song.lrc already exists. Existing files are protected. Apply handles embedded plain lyrics separately. ID3 SYLT is read-only.
+
+Check songs and choose **Tools → Batch timed lyrics**. Search sends artist and title to LRCLIB. GrooveTag requires matching names and duration within three seconds, and favors the same album. Select a result to inspect its text. Check the ones you want to save. Stop cancels remaining searches after any request already in flight. LRC exports are separate from audio edits.
+
+When renaming, review the matching LRC path. A same-stem .lrc moves with its track and follows Undo. Conflicts or shared source stems block the move. Keep independent backups and avoid concurrent changes. A power failure between the two moves may require manually reuniting the files.
+
+For read-only automation, save rules in Archive tools and run the following command. It prints one JSON object per changed track and returns exit code 2 for errors or incomplete scans. No files are modified.
+
+    groovetag --preview-rules "$HOME/Music" Genre rules.txt
+
+Rules run top to bottom. For example, put `trim`, `spaces` and `country=>Country` on separate lines. Inspect the output before applying rules in Archive tools.
+
+## Archive and playback
+
+Tools → Archive tools works on checked files. Export a JSON backup before cleanup. It contains displayed metadata only. CSV import uses matching paths and column names. Test replacement rules on a few tracks. Preview again before repeating a rule.
+
+Playlist → Playback and playlists can queue checked tracks in list order. Load the original playlist after a rename to remap missing paths from the latest Undo batch. Review and save a new UTF-8 playlist. Preserve the original.
+
+## Recovery
+
+The space estimate includes full backups, temporary staging and room for metadata. Quotas, concurrent writes and format overhead can still cause failure. Stop lets active files finish. Earlier successful files stay changed. Successful F9 and To files writes clean up their own backups and have no Undo. For manual edits, Undo restores the last recorded batch while its backups and installed files remain unchanged. Exit normally to retain Undo across restarts.
+
+After interruption, refresh and check the original tracks. Open Archive tools → History. For a tag-only batch, select its journal and preview Resume or Restore journal. For moves and artwork, inspect retained originals under .groovetag-backups. Conversion leaves the source in its original location. Copy originals to a separate location before resolving conflicts. Never delete that folder while recovery is pending.
+
+## Migration and removal
+
+Before upgrading, close the old app normally. Copy the settings file under ~/.config/groovetag/browser.json or your XDG configuration directory. Keep the music paths and .groovetag-backups unchanged. Verify the downloaded checksum, switch to the new executable and test on copies. Avoid running two versions at once.
+
+From Tag&Rename, recreate saved masks with Linux / separators. Check the preview and test one album before changing a library. Playlists with Windows drive paths need local paths first. Existing ID3v2.3 and v2.4 tags keep their version on ordinary edits. Conversion can discard unsupported frames.
+
+To uninstall an AppImage, close it and remove the executable. For installed packages use your package manager. Retain settings and backups until all pending changes are verified.
+
+## Convert lossless files
+
+Choose Convert on the toolbar and confirm the source scope, preset and destination. See Portable exports and ReplayGain for folder templates and profiles. Choose a separate destination for each preset. Existing files and conflicting output names block the batch.
+
+Use MP3 320 kbps for a fixed rate or V0 for high-quality variable bitrate. V2, 256 and 192 kbps are smaller alternatives. MP3 supports mono and stereo here. High sample rates are converted to 44.1 or 48 kHz. FLAC, Apple Lossless and 24-bit WAV must reproduce the exact decoded integer samples. WAV omits artwork. Other formats attempt to copy compatible tags and the first embedded picture. Keep your originals, including any additional pictures and custom fields.
+
+FFprobe checks the actual codec. FLAC, ALAC, APE and selected integer PCM sources are eligible. Mixed selections skip unsupported files. A lossless container cannot reveal whether its audio was previously compressed with a lossy codec. FFmpeg must include libmp3lame for MP3. Cancel allows active verifications to finish and keeps earlier completed outputs.
+
+## Automatic updates
+
+Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
+
+Choose **Restart now** in the status bar after an AppImage update to reopen the current folder. Finish active work first. On launch, GrooveTag corrects an older standard GrooveTag-VERSION-x86_64.AppImage name to match the running release. Custom names are preserved. Existing destinations are never replaced. Check Help for the running version and any naming error. Update shortcuts that refer to an old path, or use a stable custom name such as GrooveTag.AppImage. The updater keeps the most recent recognized AppImage backup beside the executable. After the updated build exits normally, the next launch of that same build and path removes the backup. A crash before the first clean exit leaves the backup in place. Linked, modified and unrecognized backup files are left alone. This policy does not remove music recovery files. To roll back, disable updates and copy the backup to a new executable AppImage name before the second launch. Keep the executable in a writable folder. Never start an untrusted download.
+
+## Conversion verification
+
+Every conversion must pass verification. There is no bypass. MP3 takes longer because GrooveTag repeats the encode at the chosen preset and compares the encoded audio payloads by SHA-256. It also decodes the file and checks sample rate, channel count and duration. The MP3 is still lossy. Lossless output must reproduce every decoded integer sample at the original sample rate and channel count.
+
+For all presets, GrooveTag checks artist, album and title when present in the source container tags. It verifies the first embedded image when copied. WAV omits artwork. Additional metadata and extra images may be lost. Retain the originals.
+
+Use Save verification report before closing the window or starting another conversion. The report is written in the open library folder. It contains paths, verified presets, original and output SHA-256 values and any failures. Keep it private if paths or track names are sensitive. A later tag edit changes the whole-file checksum.
+
+## Archive protection
+
+Open the top folder of your music collection. Choose Tools → Archive protection. The scan covers supported audio extensions in this folder and all non-hidden subfolders, regardless of the file list filters or selection. It skips symlinks, hidden folders and GrooveTag backups. Use a local copy or a mounted library that remains connected. Leave the files unchanged while scanning.
+
+1. Choose Scan archive. GrooveTag reads and decodes each file locally with FFmpeg and FFprobe. Cancel stops after the current file. Unreadable tracks block baseline creation. Check the report for missing codecs, unsupported streams and possible corruption.
+2. Inspect All results. If you trust this copy, choose Save new baseline. The default is .groovetag-baseline.json in the open folder. You can enter an absolute path on another drive. Existing files are never replaced. Keep a separate copy of the baseline and an independent music backup.
+3. Later, open the same root folder and choose Compare with baseline. Review changes before accepting them. The scan leaves the reference intact. To record legitimate changes, save a new baseline under a different name and select that name for subsequent checks.
+4. Export full CSV report saves paths, findings and checksums in the library folder. Treat reports and baselines as private.
+
+Same audio • file changed means the file bytes changed while the decoded audio, rate and channel count matched. A tag or cover edit can do this. Audio changed warrants investigation. Possible move means one missing path and one new path have the same full-file checksum. Ambiguous moves remain separate findings. A decoder update can affect sample comparisons.
+
+## Compare duplicates
+
+Exact copy means matching file SHA-256. Identical PCM means matching decoded samples, rate and channel count with different file bytes. Neither is a recommendation to delete. Check artwork, credits and playlist references.
+
+Enable the Chromaprint option before scanning to look for similar recordings across formats. This local check uses up to the first 90 seconds of tracks with similar durations. It needs an FFmpeg build with the Chromaprint muxer. Short, silent, edited or time-shifted tracks may not match. Similar intros can cause false matches. Use Duplicates → Compare and the A and B Play buttons to listen with FFplay. Nothing is uploaded or automatically removed.
+
+## Identify tracks with F10
+
+Check the untagged files and leave your tagged reference recordings unchecked. Hidden checked files are included. Press F10 or use Tools → Identify tracks. Choose Local library and Identify checked files. This compares the first 90 seconds against titled tracks in the open library with similar duration. No key or network is needed for local matching.
+
+For songs you do not have locally in tagged form, choose AcoustID + MusicBrainz. Register an AcoustID application and enter its application key. A user submission key is different. Confirm the lookup each time. GrooveTag sends a fingerprint generated from up to 120 seconds and the track duration for each checked file. It does not upload the audio file, tags or filename. Stop prevents further lookups after the current request.
+
+Choose a candidate or leave Skip this file selected. Select single matches chooses files with just one suggestion. It does not establish that the suggestion is correct. Listen and review alternate recordings, especially remasters and compilations. The displayed AcoustID percentage is a similarity score. A release group may represent several editions.
+
+Preview tags shows the proposed artist, title and album changes. Existing values are preserved unless you enable replacement. Queued artwork must be reset first. Only Apply changes writes the files. Use F9 afterward to find the exact edition and artwork.
+
+## Choose an edition with F9
+
+Check one album and arrange files in disc and track order. For MusicBrainz, enter a barcode including any leading zeros to override artist, album and year. Hover over Edition for details where available. Load all albums’ tracks, then choose Rank editions. Results sort by track-count difference and then the sum of absolute per-track duration differences in seconds (Δ). Missing durations cannot be scored. The selected edition stays selected, even if another edition ranks first.
+
+For Discogs, select Discogs and enter a personal token using Get token. Search by artist, album and year, or enter a numeric release ID. Masters only switches the search and ID field to master releases. A master may not match your pressing. Inspect track order and artwork. Positions such as A1 are left out of numeric track fields. Only available, supported artwork URLs can be downloaded.
+
+## Playback and batch scope
+
+The main toolbar plays the focused track with FFplay. Previous and Next follow the visible list order captured when playback starts. Play starts from the current focus. Pause toggles to Resume. Stop ends the queue.
+
+Use Convert or ReplayGain and choose Checked files, Focused file or Open folder. Open folder includes filtered tracks and loaded subfolders. Check the count. Parallel files and Parallel tracks set simultaneous jobs, from one to the CPUs available to GrooveTag. The initial limit is four or fewer. FFmpeg can use additional helper threads. Try one worker on slow network storage. Album loudness uses one ordered measurement. Manual tag writes remain sequential.
+
+## Portable exports and ReplayGain
+
+Check your lossless originals and click **Convert**. The default sibling template `{folder} [{format}]` produces a folder such as `Album [MP3 320]`. Customize the name, enter a custom destination path, or select Save beside originals to keep each input directory and stem. Same-extension outputs beside originals are blocked. Preview the destination paths before starting. For a phone, choose MP3 V0, a dedicated output folder outside your library and a path mask such as `%1/%3/%6 - %2`. Leave the mask empty to preserve source paths. Choose M3U8 playlist and Recheck existing, type a profile name and click Save profile. Settings persist on normal exit. Use Load to recall them. Run one profile at a time.
+
+Recheck existing reruns the audio comparison, checks source artist, album and title when present and compares the first embedded picture where supported. It does not synchronize other metadata. MP3 checks still require a fresh encode. Conflicts leave existing files untouched. After every checked track passes, GrooveTag writes GrooveTag.m3u8 with relative UTF-8 paths in selection list order. A different existing playlist is left intact. Use a new folder for changed selections or presets. Use a filesystem with hard link support.
+
+For playback leveling, check mono or stereo MP3 and FLAC tracks, then **Tools → ReplayGain**. Enable album mode only when all checked tracks, including hidden ones, belong to one album. FFmpeg's replaygain filter measures each track and, in album mode, the joined audio. Album analysis opens all selected inputs together. Analyze and preview tags, inspect the gain and peak values, then apply. Track mode retains existing album values. The player must support ReplayGain. This writes metadata only and uses the normal backup and audio verification process. Closing analysis discards results and lets the background scan finish.
+
+## Album audit and artwork
+
+Open a folder. **Tools → Album audit and artwork** checks all loaded tracks, including hidden and unchecked rows. Close the window to stop the scan. Export CSV writes a new timestamped report under the open folder. It includes local paths, so review it before sharing.
+
+Each group uses the containing folder and trimmed, case-insensitive album title. Separate disc folders are assessed separately. Untagged tracks in the same folder can fall into one group. The audit checks local tags only. Missing totals mean a missing final track cannot be inferred. Review missing or duplicate positions, conflicting totals, mixed years and album artists, missing credits and text containing a Unicode replacement character. Click an album warning to show that group, or a track warning to show matching rows. **Show All** clears the filter. Existing checkmarks are retained.
+
+The audit compares embedded image bytes. Different encodings of the same picture may be flagged. A short edge below 500 pixels is considered low resolution. The first embedded picture is used when no front picture is marked.
+
+1. Check the tracks to fix and open the audit. Select the album and confirm its folder.
+2. Click an embedded image size, choose **Folder cover** for a local cover, folder or front image, or enter a JPEG or PNG path and click **Load**. Check the source thumbnail. Local files are limited to 32 MiB.
+3. Online sources are available from the iTunes, MusicBrainz and Discogs buttons. Choose an edition, download its cover and return it to the audit. Discogs requires a personal token. Keep original dimensions or cap the longest edge at 500, 800 or 1200 pixels. Smaller pictures are never enlarged. Export writes cover.jpg or cover.png beside the tracks without overwriting an existing file.
+4. **Preview album changes** fills missing artwork on checked tracks in this album, including filtered tracks. Optionally include unchecked tracks or improve smaller covers. The resized result must increase at least one dimension without decreasing the other. Unreadable embedded images are skipped. Pixel dimensions alone cannot establish image quality.
+5. Review every target path and apply. Alternatively, Embed now starts verified writes directly using the same eligibility rules. The normal backups, per-file audio verification and undo apply to embedded changes. Separate CSV and image exports are outside tag undo.
+
+
+## Troubleshooting a stopped write
+
+An artwork journal records the planned paths and text fields. Identical before and after text is normal for a cover-only write. Files inside .groovetag-backups are untouched originals. Inspect the music files outside that directory for embedded artwork. Keep backups until you have checked the results.
+
+A failed batch reports the failing path and error and tries to save a matching .error.txt beside the journal. Active writes may still finish. Inspect each result and retain recovery files for any partial batch. If a sync mount cannot provide reliable synchronization, do the work on local copies. Never edit the same files from another device during a write. Share the error text with personal paths removed when reporting problems.

@@ -1,129 +1,37 @@
-# GrooveTag to-do list
+# GrooveTag release checklist
 
-[Roadmap and current features](ROADMAP.md) · [Contribution guide](CONTRIBUTING.md)
+Checked items are available in a public prerelease. Open items are proposed work. See [release history](CHANGELOG.md) and [milestone goals](ROADMAP.md).
 
-Each section describes remaining work. Check a box after the change is merged and verified. Use the linked tracker for coordination. Versions indicate priority and sequence, with no fixed dates.
+## Available through 1.5 RC 1
 
-## v0.3.0 — Library navigation and selection
+- [x] Browse recursive folders, select branches, filter files and resize columns.
+- [x] Edit checked tags, import and rename by mask, embed artwork and inspect legacy ID3.
+- [x] Compare online metadata and cover art, reorder tracks and apply selected changes inside F9.
+- [x] Verify staged audio and installed files, report parallel progress and refresh saved metadata.
+- [x] Play tracks, manage playlists, audit albums and compare archive baselines and duplicates.
+- [x] Identify recordings, rank editions and copy artwork between files and folders.
+- [x] Convert eligible lossless sources with verification, export portable profiles and calculate ReplayGain.
+- [x] Search lyrics, edit timed sidecars, include matching LRC in rename and preview rules from the command line.
+- [x] Package AppImage, DEB and RPM. Offer AppImage update, restart and limited rollback.
 
-[Track progress in #1](https://github.com/Bolkarr/GrooveTag/issues/1)
+## 1.5 release checks
 
-- [ ] Add File, Edit, View, Playlist, Tools, Options and Help menus, a compact icon toolbar with tooltips and a collapsible tools area (F8).
-- [ ] Show the current folder in the title. Remember position, size, panel widths, hidden panels, last directory, theme and compact mode. Offer light and dark themes.
-- [ ] Implement an expandable Linux tree with Home, Music, local disks, removable and mounted network shares. Keep siblings visible while changing albums.
-- [ ] Add address history, recent folders, favorites, new folder, and an option to show hidden folders.
-- [ ] Run recursive scans in the background with progress, cancellation, readable errors and protection against stale results after switching folders.
-- [ ] Make columns resizable, reorderable, hideable and persistent. Support header sorting, multi-column sorting, horizontal scrolling and tooltips for truncated values.
-- [ ] Distinguish focus from checked tracks. Add Ctrl/Shift range selection, invert, select all, hide selected, show all and a field selector for filtering.
-- [ ] Add file-type icons, a focused cell, empty and disabled states, alternating rows, and distinct warnings for unreadable files. Keep text readable without color.
-- [ ] Add a context menu with shortcut hints and manual Move Up/Down for list order. Only enable available commands.
-- [ ] Show total and selected file counts, durations and sizes, hidden selection count, operation progress and contextual help.
-- [ ] Provide two closable and restorable panels for folder and embedded artwork, with independent empty states and drop targets.
-- [ ] Produce a downloadable Linux preview build with installation instructions.
+- [ ] Reproduce an eleven-track FLAC cover-only save on a disposable Nextcloud album. Verify every cover, untouched field and audio digest after reopening.
+- [ ] Force a worker error, cancellation, read-only folder, disconnection and low disk space. Confirm recovery data survives and unrelated backups remain intact.
+- [ ] Check header and folder selection across multiple artists, discs, filters and collapsed rows. Compare the preview with actual writes.
+- [ ] Exercise F9 by button and key on X11 and Wayland with multiple monitors and mixed scaling. Check both dividers and compare long track lists.
+- [ ] Test update and rollback after a crash and two normal launches. Preserve custom paths, modified backups and unrelated files.
+- [ ] Check LRC timing, same-stem conflicts, Undo and rule previews on Unicode paths. Confirm previews leave the library unchanged.
+- [ ] Test live catalog lookups and AcoustID with a private application key. Record provider failures without exposing credentials.
+- [ ] Verify package installation, upgrades and removal on clean desktops. Compare default-branch and tagged builds after integration.
 
-**Acceptance** Open a mixed-album directory, select a range, hide it, filter by artist and restore the list. Verify counts and durations and ensure focus changes preserve the batch. Cancel a recursive scan and reopen the app with the previous layout.
+## Proposed follow-up
 
-## v0.4.0 — Rename and extract tags
-
-[Track progress in #2](https://github.com/Bolkarr/GrooveTag/issues/2)
-
-- [ ] Add a visual mask builder with insertable tokens, separate rename and import histories, named profiles, and built-in standard, multi-disc and compilation examples.
-- [ ] Add conductor (%co), composer (%cp) and import skip (%d), including repeated skips. Reject unknown placeholders with an explanation.
-- [ ] Offer optional sections, fallbacks for missing values, disc folders and a format token. Preview the actual extension and explain missing tags before writing.
-- [ ] Add underscores to spaces on import, title and sentence case, language-aware exceptions and consistent case controls across editors.
-- [ ] Support track padding (1, 01, 001), configurable increments and starts, resets by folder or disc, and track/total formatting.
-- [ ] Add direct file/folder name editing and whole-folder renaming with an explicit policy for artwork, playlists and other sidecar files.
-- [ ] Show before/after paths and extracted values in a table. Mark unmatched inputs, duplicates, occupied paths and illegal names. Allow skipping failed rows and revalidate the remaining plan.
-- [ ] Persist undo records across restarts and prevent restoration over modified files.
-
-**Acceptance** Parse `99 - Artist - Title.flac` using `%d - %1 - %2` without changing the track tag. Preview a two-disc move, block an occupied destination and restore the originals after restart.
-
-## v0.5.0 — Single-track and batch editing
-
-[Track progress in #3](https://github.com/Bolkarr/GrooveTag/issues/3)
-
-- [ ] Add separate focused-file and checked-file editors. Show the full path or selected count. Add Save, Cancel, Save and Previous, Save and Next, with boundary states and unsaved-change prompts.
-- [ ] Add a read-only audio inspector with duration, bitrate, VBR, channel mode, sample rate, encoder, codec, MPEG version/layer and available CRC, copyright, private and original flags. Distinguish unknown from false.
-- [ ] Give each batch field explicit keep, replace and clear behavior. Show shared and mixed values. Add Select All, Select None, Clear All, Clear Selected and Copy from Focused File.
-- [ ] Provide inline table editing, multiline comments, genre and track selectors, mood choices, an unrated option, star ratings and a compilation checkbox.
-- [ ] Implement all five editor tabs using the field inventory in ROADMAP.md. Gate writes by format support and preserve unknown frames, multiple values and unrelated artwork.
-- [ ] Add multiline lyrics editing, text import/export, leading-space removal, clear and optional case changes.
-- [ ] Support total tracks and discs independently of display padding. Show fractions such as 9/12 and 3/13 and sort by numeric position.
-- [ ] Copy tags to a clipboard, paste to one or all selected files, choose included fields and preview differences. Support arbitrary copy and swap between fields.
-- [ ] Add a previewed Remove Tag action for one or many tracks. Keep file deletion separate, with explicit confirmation and Linux Trash support where available.
-- [ ] Add custom tags, raw frame inspection, and safe ID3v1-to-editor copying. Preview conflicts before replacing newer values.
-- [ ] Add local artwork controls and links in the single-track dialog. Wire playback into the editor once the player is available.
-
-**Acceptance** Edit one track at a time in visible order and stay on the same file after a failed save. Batch-edit only genre across several albums. Verify that titles, track totals, embedded images and unrelated fields survive. Restore the original bytes after tag removal.
-
-## v0.6.0 — Online releases and track matching
-
-[Track progress in #4](https://github.com/Bolkarr/GrooveTag/issues/4)
-
-- [ ] Add Discogs authentication, release and master-only searches, catalog numbers and links. Protect tokens and exclude them from logs and version control.
-- [ ] Add artist, album and year fields, prefill from focused tags, history, album-only classical search, pagination, stop, transfer progress, and selected file count and time.
-- [ ] Compare releases by artist, album, year, label, country, format, catalog number, count, duration, artwork thumbnail, source link and confidence. Format Unicode label lists cleanly.
-- [ ] Load one or multiple release tracklists with caching, cancellation, retries and provider-specific rate limits.
-- [ ] Map filenames to online titles and track/total values. Select all or none, reorder by drag or arrows, exclude without deleting, edit titles and audition when playback is available.
-- [ ] Match using title, disc, position and duration. Flag uncertain matches, conflicts, bonus and missing tracks, partial selections and multi-disc editions.
-- [ ] Let users choose titles, numbers, artist, album, year, genre, label, compilation handling, catalog number, comment and notes. Offer fill-empty-only and review export to text.
-- [ ] Search alternative covers and choose embedding, JPG export or both. Preview standard and compilation rename profiles alongside tag changes.
-- [ ] Evaluate regional Amazon and legacy sources against current API access and terms. Document viable alternatives and decisions.
-
-**Acceptance** Compare two editions, remap a missing track without shifting the others, import only selected fields and leave an excluded local file untouched. Exercise failure and cancellation with offline fixtures.
-
-## v0.7.0 — Artwork management
-
-[Track progress in #5](https://github.com/Bolkarr/GrooveTag/issues/5)
-
-- [ ] Detect folder, cover and front images in JPEG and PNG. Show dimensions, byte size and an enlarged preview independently for folder and file artwork.
-- [ ] Add, drag, remove, save as, copy in either direction, and compare folder and embedded artwork. Confirm deletion of shared folder images separately.
-- [ ] Browse online candidates by size and source. Add crop, resize, compression and resolution preferences.
-- [ ] Support front, back, booklet, disc and artist images where the format allows. Preserve all unrelated pictures.
-- [ ] Find missing, low-resolution or inconsistent covers. Allow batch replacement only when absent or improved, scoped by album.
-
-**Acceptance** Start with different folder and embedded images. Replace only the selected front covers, preserve back covers and verify the shared folder image remains unchanged unless requested.
-
-## v0.8.0 — Archive tools and automation
-
-[Track progress in #6](https://github.com/Bolkarr/GrooveTag/issues/6)
-
-- [ ] Provide literal and regex replacements, whitespace cleanup, duplicate-space removal, capitalization and reusable sequences of actions.
-- [ ] Import and export CSV tags, export JSON metadata, album text and an HTML catalog. Preview imports and match by stable paths.
-- [ ] Create metadata-only backups with restore previews. Add searchable operation history, interrupted-operation recovery and safe backup cleanup.
-- [ ] Report duplicates, missing fields, inconsistent album data, duplicate or missing numbers and collection statistics.
-
-**Acceptance** Run the same cleanup twice without unintended edits, restore from a backup and resume a deliberately interrupted batch safely.
-
-## v0.9.0 — Format compatibility and playback
-
-[Track progress in #7](https://github.com/Bolkarr/GrooveTag/issues/7)
-
-- [ ] Publish a per-format matrix of read, write, artwork and preservation tests. Prioritize ALAC, APE, WMA and DSF, then Musepack, AAC, MP4, ASF, True Audio and OptimFROG.
-- [ ] Detect ID3v1, v2.2, v2.3 and v2.4. Provide deliberate conversion and synchronization with loss warnings and a preserve-version default where supported.
-- [ ] Show unsupported or protected media safely. Test Unicode, multi-value fields, ratings, VBR and artwork retention across containers.
-- [ ] Play the focused file or selection, stop, go back and forward, and launch an external player. Add preview playback to editing and release matching.
-- [ ] Create and import M3U and M3U8 playlists. Preview playlist path updates after renaming.
-
-**Acceptance** Test supported formats with generated fixtures, compare decoded audio before and after tag writes, and play a renamed playlist in the expected order.
-
-## v1.0.0 — Stable Linux distribution
-
-[Track progress in #8](https://github.com/Bolkarr/GrooveTag/issues/8)
-
-- [ ] Run regression, large-library performance, low-space, cancellation, file integrity and recovery tests. Publish known limitations.
-- [ ] Ship a user manual, shortcut reference, migration guide, icon and desktop entry.
-- [ ] Automate versioned GitHub releases with checksums. Test installation and removal of AppImage, Debian, RPM and Flatpak builds on supported distributions.
-
-**Acceptance** Install on clean Linux systems and complete a scan, lookup, tag edit, rename, restart and restore with no data loss.
-
-## v1.1.0 — Identification and extensibility
-
-[Track progress in #9](https://github.com/Bolkarr/GrooveTag/issues/9)
-
-- [ ] Evaluate AcoustID and Chromaprint for unknown albums, incorrectly named tracks and duplicate recordings across formats. Make network identification opt-in.
-- [ ] Extend classical music credits and work/movement metadata. Evaluate synchronized LRC lyrics and licensed lyrics providers.
-- [ ] Add ReplayGain analysis and tag management without re-encoding audio.
-- [ ] Design a command-line interface with dry runs, user scripts and a documented plugin interface.
-
-**Acceptance** Identify an untagged test recording with consent, review alternatives, then reproduce the proposed edit with a command-line dry run.
+- [ ] 1.6 — Group discs explicitly and test missing tracks, repeated titles, compilations and classical credits.
+- [ ] 1.7 — Queue export profiles and verify each destination, including interrupted transfers.
+- [ ] 1.7 — Add per-album ReplayGain grouping and cancellation during analysis.
+- [ ] 1.7 — Compare similar covers, crop manually and verify exported and embedded picture sizes.
+- [ ] 1.8 — Test synchronized ID3 frame writing against independent readers and retain LRC support.
+- [ ] 1.8 — Save searches and preview watched-folder changes before applying them.
+- [ ] Investigate signing, Flatpak, storage compatibility, WMA support and hybrid WavPack detection.
+- [ ] Benchmark concurrency on SSD and network libraries before expanding worker pools.

@@ -1,60 +1,63 @@
 # GrooveTag
-A Linux music tag editor written in Rust with egui and Lofty. GPL-3.0-or-later. Independent project inspired by Tag&Rename.
 
-![GrooveTag rename view](UI.png)
+A Linux music tag editor and archive manager written in Rust. Browse nested albums, edit checked fields across thousands of tracks, compare online releases, and verify audio before replacing a file.
+
+**1.5.0-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v1.5.0-rc.1). The default branch still contains the 0.2.0 application. Use the pinned build instructions below to reproduce this release.
+
+[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v1.5.0-rc.1/GrooveTag-1.5.0-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v1.5.0-rc.1/GrooveTag-1.5.0-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.5.0-rc.1)
+
+![Nested music folders with checkboxes for batch editing](docs/GrooveTag-tree.png)
+
+## Start with a copy of one album
+
+1. Open the album folder. Expand discs to inspect titles. Check a folder to include its matching descendants. **Show All** reveals previously checked files hidden by filters.
+2. Use **F5** for one track, **Ctrl+F4** for a batch, **F4** to rename or **Shift+F4** to extract tags from filenames. Preview target paths before applying changes.
+3. Press **F9** to compare a release from iTunes, MusicBrainz or Discogs. To change only the cover, leave text fields unchecked and select **Embed cover**. Review the files and apply in that window.
+4. Check the verification result. **Successful F9 and To files batches remove their temporary backups and cannot be undone.** Keep independent copies. See [recovery](GUIDE.md#recovery) before retrying an interrupted write.
 
 ## Running
 
+**Tag and artwork writes require ffmpeg and ffprobe on PATH.** Install the FFmpeg package using your Linux distribution's package manager, for example `sudo apt install ffmpeg` on Ubuntu or Debian. The AppImage uses these programs locally for every tag edit. Browsing and filename-only moves work without them.
+
 This early release writes to your music files. Start with copies and review the preview before saving.
 
-If you have the prebuilt Linux tarball, extract it and run this from the GrooveTag-Rust directory.
+Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    ./groovetag "$HOME/Music"
+    sha256sum -c GrooveTag-1.5.0-rc.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-1.5.0-rc.1-x86_64.AppImage
+    ./GrooveTag-1.5.0-rc.1-x86_64.AppImage "$HOME/Music"
 
-The prebuilt development binary targets x86-64 Linux with glibc 2.39 or newer and a graphical session with OpenGL. Install curl for online lookups. No Python installation or account is required.
+On systems without FUSE use
 
-To build from source, use current stable Rust and Cargo, a C linker, and standard Linux desktop libraries. On Ubuntu or Debian typical prerequisites are build-essential, pkg-config, libxkbcommon-dev, libwayland-dev, libx11-dev, libgl1-mesa-dev and curl. Then run:
+    ./GrooveTag-1.5.0-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+
+The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
+
+To build from source, use current stable Rust and Cargo, a C linker, and standard Linux desktop libraries. On Ubuntu or Debian typical prerequisites are build-essential, pkg-config, libxkbcommon-dev, libwayland-dev, libx11-dev, libgl1-mesa-dev and curl. Build the tagged source with these commands.
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
+    git switch --detach v1.5.0-rc.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 
-## First album
+## Explore the library tools
 
-Start with a copy of an album. Type or drop a folder, open a subfolder on the left, or click Up. Subfolders toggles recursive scanning. Changing folders or refreshing clears edits. Click a filename to inspect its artwork and toggle selection. Double-click to edit that file. Select visible replaces the selection. Filtering alone leaves hidden selections active.
+| Task | Guide |
+|---|---|
+| Find missing art, compare covers and resize images | [Album audit](GUIDE.md#album-audit-and-artwork) |
+| Identify unfamiliar tracks and distinguish editions | [F10 identification](GUIDE.md#identify-tracks-with-f10) and [F9 matching](GUIDE.md#choose-an-edition-with-f9) |
+| Play a queue, export a portable collection or level playback | [Playlists](REFERENCE.md#playback-and-playlists) and [ReplayGain](GUIDE.md#portable-exports-and-replaygain) |
+| Convert lossless sources to FLAC, ALAC, WAV or MP3 | [Presets](GUIDE.md#convert-lossless-files) and [verification](GUIDE.md#conversion-verification) |
+| Check an archive and investigate duplicates | [Baselines](GUIDE.md#archive-protection) and [scheduled verification](REFERENCE.md#scheduled-verification) |
+| Edit timed lyrics and preview cleanup rules offline | [LRC and automation](GUIDE.md#timed-lyrics-and-automation) |
+| Update, restart or roll back the AppImage | [Update policy](GUIDE.md#automatic-updates) |
 
-* F4 renames selected files. Try `%1 - %2` or `%aa/%3/%6 - %2`. A single name stays beside the original. A multi-part mask creates folders relative to the open folder and moves selected files into them. Nonmusic files and old directories stay put. Extensions are automatic.
-* Ctrl+F4 edits tags. Blank inputs keep values. Type `<clear>` to remove a field. Auto numbering follows list order. Reset edits before switching from a single-track edit to a batch if you do not want to copy its values.
-* Shift+F4 reads the end of a path without the extension. Try `%1/%3/%6 - %2` for Artist/Album/02 - Title.flac. Choose unambiguous separators. Use the displayed mask guide. Filename, sequence, bitrate and duration are ignored on import.
-* F9 searches iTunes or MusicBrainz. Type artist and album or use selected tags, press Search, choose a release and click Get tags or Get cover independently. Sort by disc / track first if possible. The first selected row receives the first unskipped track. Review every title, especially where filename sorting puts 10 before 2. Excess selected files block the preview. Release-group artwork may differ from your pressing.
-* Drop a JPEG or PNG and click Load. Artwork tools also imports folder.jpg or exports to folder.jpg or folder.png without overwriting. A queued cover applies across tabs until reset. MP4 stores untyped artwork, so the first image is treated as the front cover.
-* Preview changes lists each path and changed value. Apply changes writes verified copies. Undo restores the latest batch in this session, preserving backup files.
+![Timed lyric editor with sample timestamps and playback controls](docs/Timed-lyrics.png)
 
-## Archive safety and limits
+## Documentation
 
-Each modified file is copied into its own unique directory under .groovetag-backups in the open folder with its relative path preserved. Keep a separate backup. Allow enough space for all originals and a staging copy. For manual recovery, move the edited file aside and copy its backup back to the original path. A batch stops at the first failure. Earlier changes remain. Avoid concurrent writes and use trusted folders on a local filesystem with hard links. Ownership, permissions, timestamps, tag revisions and format-specific fields can change. Multiple values show the first value and editing replaces that field. Linked files and hidden subdirectories are skipped. Scans and saves are synchronous. For large archives work album by album.
-
-Generated-file tests cover MP3, FLAC, Ogg Vorbis, Opus, M4A, WAV, AIFF, WavPack and Speex. Other Lofty formats including APE, Musepack, AAC and MP4 are best effort. WMA/ASF, protected media, DSF, True Audio, OptimFROG and explicit legacy ID3 version management are outside this release. Unicode paths and tags are supported subject to available glyphs. No claim of full Tag&Rename compatibility.
-
-Search sends the query to the chosen service. Tag and image requests use release IDs or artwork URLs. Music files stay local. MusicBrainz requests use the Cover Art Archive for images. Service availability, catalog data, terms and artwork rights vary. Only download and use artwork you have permission to use.
-
-## Tests
-
-Install FFmpeg with libspeex for local tests. The second command also queries live catalogs and can fail during throttling or outages.
-
-    cargo test --locked
-    cargo test --locked live -- --ignored --nocapture
-
-## Development priorities
-
-See the [roadmap and feature inventory](ROADMAP.md), [milestone checklist](TODO.md) and [GitHub milestones](https://github.com/Bolkarr/GrooveTag/milestones).
-
-- Keep large library scans responsive and cancellable.
-- Improve track matching for multi-disc albums and partial selections.
-- Expand format tests and investigate safe WMA support.
-
-See [Contributing](CONTRIBUTING.md) for the project layout and test process. Use GitHub Issues to report bugs or propose improvements.
+[User guide](GUIDE.md) · [Formats, fields and masks](REFERENCE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Task list](TODO.md) · [Feature review](FEATURE-REVIEW.md) · [Contributing](CONTRIBUTING.md)
 
 ## License
 

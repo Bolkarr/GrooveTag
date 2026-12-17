@@ -1,0 +1,79 @@
+# Published releases
+
+Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
+
+## [1.5.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.5.0-rc.1) — Timed lyrics and automation
+
+Edit and shift UTF-8 LRC timestamps, follow playback and save a new timed copy. Review batch LRCLIB matches before saving. Matching LRC files follow rename and Undo. Preview rules as JSON Lines with `--preview-rules`. F9 centers relative to GrooveTag on X11 and uses an in-app fallback on Wayland. The updater keeps one recognized rollback copy until the next launch after a clean exit of the updated build at the same path.
+
+## [1.4.4-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.4.4-rc.1) — Recursive file tree
+
+Browse nested artist, album and disc folders automatically. Check a branch or all matching tracks, including collapsed descendants. Sorting stays within folders. Filters preserve earlier checks outside the results.
+
+## [1.4.3-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.4.3-rc.1) — Artwork comparison and parallel saves
+
+Drag both dividers in F9 and compare current and online covers with dimensions and sizes. Copy art between the folder and checked files. F9 and To files show progress for up to four workers and refresh the selection and artwork. Complete success removes that batch’s temporary recovery files. Restart now opens the updated AppImage.
+
+## [1.4.2-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.4.2-rc.1) — Cover verification and field selection
+
+Compare encoded packets and decoded samples separately per audio stream and verify the installed file. Compare eleven fields side by side in F9, starting unchecked. Choose all fields, individual fields or just the cover.
+
+## [1.4.1-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.4.1-rc.1) — Main window shortcuts
+
+Use the playback controls, Convert and ReplayGain from the toolbar. Choose conversion workers and destination names. Review and apply online changes in one window. Find covers from the audit tool. Standard AppImage filenames follow the installed version.
+
+## [1.4.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.4.0-rc.1) — Album audit
+
+Inspect album consistency and artwork, export a report, resize covers and embed reviewed images.
+
+## [1.3.0-rc.2](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.3.0-rc.2) — Portable libraries
+
+Reuse export profiles and naming masks, verify incremental exports and create relative playlists. Measure track or album ReplayGain for MP3 and FLAC.
+
+## [1.2.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.2.0-rc.1) — Recording identification
+
+Generate local fingerprints in F10 or opt into AcoustID matching. Search by barcode and rank editions in F9 with MusicBrainz and Discogs.
+
+## [1.1.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.1.0-rc.1) — Archive protection
+
+Save a baseline, review duplicate candidates and schedule read-only checks with `--verify-archive`.
+
+## [1.0.0-rc.3](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.0.0-rc.3) — Conversion verification
+
+Compare decoded samples for lossless outputs. Decode MP3 outputs and compare audio packets against a repeat encode. This checks repeatability. It cannot measure perceived quality.
+
+## [1.0.0-rc.2](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.0.0-rc.2) — Updates and conversion
+
+Check GitHub at AppImage startup. Convert eligible lossless sources to lossless formats or several MP3 presets.
+
+## [1.0.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v1.0.0-rc.1) — Linux packaging
+
+Add experimental Debian and RPM packages alongside AppImage, an offline guide and preflight checks.
+
+## [0.9.0-alpha.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v0.9.0-alpha.1) — Playback and playlists
+
+Play and queue tracks, load and remap playlists and inspect legacy MP3 tags.
+
+## [0.8.0-alpha.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v0.8.0-alpha.1) — Archive tools
+
+Apply cleanup rules, exchange metadata through CSV and JSON, and review interrupted tag edits through journal history.
+
+## [0.7.0-alpha.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v0.7.0-alpha.1) — Online search
+
+Open a dedicated F9 release search, load album tracks and review track order.
+
+## [0.6.0-alpha.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v0.6.0-alpha.1) — File integrity
+
+Verify audio during tag edits and select tracks from the file list header.
+
+## [0.5.0-alpha.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v0.5.0-alpha.1) — Lyrics and editing
+
+Search LRCLIB, inspect inactive fields, move editor windows and fit columns to their contents.
+
+## [0.4.0-alpha.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v0.4.0-alpha.1) — Detailed tag editor
+
+Edit extended fields, embed and display covers and use Apply directly in the editor.
+
+## [0.3.0-alpha.3](https://github.com/Bolkarr/GrooveTag/releases/tag/v0.3.0-alpha.3) — Library navigation
+
+Browse music folders and download a Linux AppImage.

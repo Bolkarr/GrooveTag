@@ -1,27 +1,41 @@
 # Contributing to GrooveTag
 
-Start with the [build instructions](README.md#running). Open a bug report or feature request for larger changes so we can discuss the workflow before implementation.
+Check the [roadmap](ROADMAP.md), [open tasks](TODO.md) and [pull requests](https://github.com/Bolkarr/GrooveTag/pulls) before starting. Report unexpected behavior with a small reproducible example.
 
-1. Fork the repository, clone your fork and create a focused branch with `git switch -c fix/short-description`.
-2. Make one change and add a regression test where possible. Use generated audio in temporary directories. Keep personal music and downloaded artwork out of Git.
-3. Run the checks below, commit your changes and push your branch to your fork.
-4. Open a pull request against `main`. Include a before-and-after example and screenshots for interface changes.
+## Choose the source
 
-```sh
-cargo fmt --check
-cargo build --locked
-cargo test --locked
-```
+The public 1.5 RC source is tagged `v1.5.0-rc.1`. The default branch currently contains older application code. Follow the [build instructions](README.md#running) for the release. To work on an active change, confirm its base branch with the maintainer, branch from that source and identify the base in your pull request. Keep unrelated release history out of the diff.
 
-The tests use FFmpeg with Speex support. Live catalog tests are optional and described in the README. Only update Cargo.lock intentionally.
+## Run checks
 
-## Where to work
+Install FFmpeg with libspeex for local tests. The second command also queries live catalogs and can fail during throttling or outages.
 
-- `src/library.rs` handles file scanning, masks, backups, validation and undo.
-- `src/online.rs` handles catalog and artwork requests.
-- `src/main.rs` contains the desktop interface and batch planning.
-- `src/tests.rs` exercises file operations and online lookups.
+    cargo test --locked
+    cargo test --locked live -- --ignored --nocapture
 
-For changes that write audio files, verify that the preview matches the result, an occupied destination remains untouched and undo restores the original bytes. Never test a new write path on your only copy.
+Also run `cargo fmt --check` and `cargo build --locked`. Keep Cargo.lock changes intentional. For optional playback coverage set `TEST_FFPLAY=1` and `SDL_AUDIODRIVER=dummy`. Use generated fixtures in disposable directories. Redact credentials, private paths and metadata from reports.
 
-Contributions are licensed under GPL-3.0-or-later, the same terms as GrooveTag.
+## Source map
+
+- Library and verification — `src/library.rs`, `src/library/`, `src/media.rs` and `src/tests.rs`.
+- Desktop and editors — `src/main.rs`, `src/browser.rs`, `src/editor.rs` and `src/web.rs`.
+- Providers and matching — `src/online.rs`, `src/discogs.rs`, `src/matching.rs`, `src/recognition.rs` and `src/lyrics.rs`.
+- Collection tools — `src/archive.rs`, `src/protection.rs`, `src/convert.rs` and `src/gain.rs`.
+- Distribution — `src/updater.rs`, `packaging/` and `.github/workflows/`.
+
+## Review expectations
+
+1. Include a regression test or explain manual coverage. For UI changes record screen scale, desktop session and before/after behavior.
+2. Check the exact preview scope with hidden and collapsed files. Exercise destination collisions, failure and interruption. Confirm audio identity and persisted fields independently.
+3. Verify byte-for-byte Undo where supported. For successful online and To files writes, check that only batch-owned recovery data disappears. Test partial failure separately.
+4. Update the guide, reference, checklist and changelog as applicable. The desktop app embeds GUIDE.md at build time. Use short paragraphs and level-two headings for the offline reader.
+
+Contributions use GPL-3.0-or-later.
+
+## Packaging
+
+To package a local build, install libxkbcommon-x11-0 and squashfs-tools with zstd support and run `packaging/appimage.sh` from the repository root. It checks the AppImage runtime against a pinned digest before packaging. If the upstream continuous asset changes, supply a matching local file via `APPIMAGE_RUNTIME` or review the upstream release and update the digest. The AppImage and checksum appear in `dist/`. The output inherits the build host’s glibc requirements.
+
+Create a draft release matching the Cargo version, for example `v1.5.0-rc.1`, then push that version tag at the reviewed commit. The Release AppImage workflow builds an optimized Linux executable and checks that the packaged window opens under Xvfb. A separate job attaches the packages and checksums to the draft. Compare the logged SHA-256 with the uploaded asset before publishing.
+
+For the older glibc target, install ziglang 0.13.0 in a Python virtual environment on x86-64 Debian or Ubuntu. Run `cargo rustc --locked --release -- -C linker="$PWD/packaging/link-linux.sh"` and then `packaging/appimage.sh`. The latter requires squashfs-tools with zstd support and curl.

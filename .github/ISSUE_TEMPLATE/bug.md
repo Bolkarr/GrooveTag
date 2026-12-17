@@ -4,13 +4,18 @@ about: Report a reproducible problem with GrooveTag
 title: ""
 ---
 
-## What happened?
+## Expected and observed behavior
 
-## What did you expect?
+## Reproduction steps on disposable files
 
-## How can we reproduce it?
+Include the action, mask or preset, file format and tag version. Describe checked files, filters and nested folders.
 
-Include the filename mask, audio format, Linux distribution and GrooveTag version.
-Use invented filenames and redact private paths. Please keep personal recordings and credentials out of public issues.
+## Environment
 
-If a write failed, describe whether the original, preview and backup differed.
+GrooveTag version, install method, Linux distribution and FFmpeg version. For window issues include X11 or Wayland, monitor layout and scaling.
+
+## Verification and recovery
+
+For failed writes include the last stage, verified count, redacted error text and whether the original and backup remain. For updates include the previous version and launch sequence.
+
+Remove private paths, tags and keys. Do not upload personal recordings or raw journals.
