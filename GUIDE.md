@@ -133,15 +133,15 @@ Open the top folder of your music collection. Choose Tools → Archive protectio
 
 Same audio • file changed means the file bytes changed while the decoded audio, rate and channel count matched. A tag or cover edit can do this. Audio changed warrants investigation. Possible move means one missing path and one new path have the same full-file checksum. Ambiguous moves remain separate findings. A decoder update can affect sample comparisons.
 
-**Workers** controls parallel decoding, up to four files or the available CPU count. Choose one on a slow mount. Cancel waits for active files. The command-line verifier continues to run serially.
+**Workers** controls parallel decoding, up to four files or the available CPU count. Choose **Auto** to estimate a worker count for the open folder from CPU availability, memory and storage. Choose one on a slow mount. Cancel waits for active files. The command-line verifier continues to run serially.
 
-Select **Spectral warnings** before scanning, then open **Spectrum** to review tracks with little energy above 16 kHz. This samples the first channel at 44.1 kHz or above. Silence and very short recordings may produce no finding. A warning can reflect historical recording equipment, instruments or mastering. Absence of a warning cannot establish lossless provenance. Warnings appear in the full CSV and stay separate from baseline changes.
+Select **Spectra • hover a result path** before scanning. Hover over a file path in All results to see its plot. Choose **Spectrum** to filter for advisories about bandwidth or possible clipping. This samples the first channel at 44.1 kHz or above. Silence and very short recordings may produce no finding. A warning can reflect historical recording equipment, instruments or mastering. Absence of a warning cannot establish lossless provenance. Warnings appear in the full CSV and stay separate from baseline changes.
 
 ## Compare duplicates
 
 Exact copy means matching file SHA-256. Identical PCM means matching decoded samples, rate and channel count with different file bytes. Neither is a recommendation to delete. Check artwork, credits and playlist references.
 
-Enable the Chromaprint option before scanning to look for similar recordings across formats. This local check allows shifts of up to 24 fingerprint frames for pairs with at least 128 overlapping frames, or four frames for shorter comparisons and uses up to the first 90 seconds of tracks with similar durations. It needs an FFmpeg build with the Chromaprint muxer. Short, silent, edited or time-shifted tracks may not match. Similar intros can cause false matches. Use Duplicates → Compare and the A and B Play buttons to listen with FFplay. Nothing is uploaded or automatically removed.
+Enable the Chromaprint option before scanning to look for similar recordings across formats. The local check uses up to the first 90 seconds of tracks with similar durations. It allows a shift of up to 24 fingerprint frames with at least 128 overlapping frames. For 64–127 overlapping frames the limit is four. Shorter overlaps are excluded. It needs an FFmpeg build with the Chromaprint muxer. Short, silent, edited or time-shifted tracks may not match. Similar intros can cause false matches. Use Duplicates → Compare and the A and B Play buttons to listen with FFplay. Nothing is uploaded or automatically removed.
 
 ## Identify tracks with F10
 
@@ -243,6 +243,6 @@ Cache metadata on disk is on by default. The private database under $XDG_CACHE_H
 
 In Tools → Archive protection, enable Spectra before scanning. Hover a result path to see a time and frequency plot. Brighter cells indicate more energy. Each column summarizes a 1024-sample window from the first channel, initially every half second. Long tracks use wider intervals to keep at most 128 columns. Scans sample audio at 44.1 kHz and above. A sustained full-scale peak in sampled audio can indicate clipping. Filtering, instrumentation and mastering can also explain unusual plots.
 
-A CPU fallback notice gives the original error. Check that the matching Vulkan driver is installed and your account can access the render device under /dev/dri. Restart the scan to retry, or select CPU only before scanning. The scanner checks the first transform in every batch and retries failed batches on CPU. Hardware acceleration applies only to spectral analysis. Hashes, tagging, conversion and audio verification remain independent.
+The scan shows the adapter name when Vulkan is active. **CPU fallback** shows the detected error. GrooveTag retries the affected batch and continues the rest of that scan on CPU. Selecting **CPU only** deliberately skips detection and produces no fallback warning. Check that the matching Vulkan driver is installed and your account can access the render device under /dev/dri. Restart the scan to retry, or select CPU only before scanning. The scanner checks the first transform in every batch and retries failed batches on CPU. Hardware acceleration applies only to spectral analysis. Hashes, tagging, conversion and audio verification remain independent.
 
 Album audit checks the edge contrast of a 96×96 grayscale thumbnail. Simple or deliberately soft covers may show low detail. The suggestion favors detailed, large images among covers with similar brightness patterns. Compare visually before embedding.

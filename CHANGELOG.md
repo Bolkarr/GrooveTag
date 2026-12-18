@@ -4,7 +4,7 @@ Each version links to its GitHub notes and downloads. All versions below are pre
 
 ## [2.8.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.0-rc.1) — Archive analysis and artwork
 
-This cumulative prerelease packages five sequential milestones.
+The upgrade from 2.3 includes four intermediate development milestones and the 2.8 artwork and peak checks. Only 2.8 RC 1 was packaged in this series.
 
 - 2.4 chooses archive workers using CPU count, available memory and disk type. AVX2-capable x86 CPUs use a specialized fingerprint comparison.
 - 2.5 batches spectrum calculations on Vulkan. Each batch starts with a CPU reference check. A detected failure switches the scan to CPU and displays the reason and troubleshooting steps.

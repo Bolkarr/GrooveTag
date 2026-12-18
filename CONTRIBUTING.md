@@ -17,7 +17,20 @@ Also run `cargo fmt --check` and `cargo build --locked`. Keep Cargo.lock changes
 
 See [performance checks](PERFORMANCE.md) for the generated library benchmark. Run it separately from live provider and updater tests.
 
+## Reproduce the 2.8 analysis checks
+
+    cargo test --locked protection
+    VK_DRIVER_FILES=/nonexistent VK_ICD_FILENAMES=/nonexistent cargo test --locked missing_driver_fallback -- --ignored
+    cargo test --locked vulkan_fft -- --ignored
+
+The last test needs a Vulkan ICD and accepts software Vulkan. The desktop scanner skips software adapters. For a manual fallback check, start GrooveTag with the missing-driver environment above, enable Spectra, leave CPU only unchecked and scan a disposable 44.1 kHz FLAC album. Confirm the error remains visible and the hashes match a CPU-only scan.
+
+The live updater test returns early without GROOVETAG_OLD_TEST_IMAGE. Set it to a disposable older AppImage and check the installed version printed by the test before counting an upgrade as verified.
+
 ## Source map
+
+- Spectral sampling and fallback — `src/protection/spectrum.rs`, `src/protection/gpu.rs` and `src/protection/fft.wgsl`.
+- Cover ranking and CD checks — `src/albums.rs` and `src/albums/disc.rs`.
 
 - Library and verification — `src/library.rs`, `src/library/`, `src/media.rs` and `src/tests.rs`.
 - Desktop and editors — `src/main.rs`, `src/browser.rs`, `src/editor.rs` and `src/web.rs`.

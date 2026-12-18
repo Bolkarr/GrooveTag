@@ -6,6 +6,8 @@
 
 ## Delivered in release candidates
 
+The 2.8 RC 1 download includes all five milestones since 2.3. The [changelog](CHANGELOG.md) lists actual published builds. The [test checklist](TODO.md) separates verified behavior from hardware and recovery tests still needed.
+
 | Milestone | Available | Boundary |
 |---|---|---|
 | 1.6 | Disc-folder grouping, F9 position matching, Classical editor | Conflicting disc information needs manual review. |
@@ -29,16 +31,17 @@ Protecting the collection comes first. Proposed release checks, in priority orde
 1. **Prove recovery.** Exercise a disposable multi-disc album on local storage and a Nextcloud mount. Interrupt parallel cover writes, disconnect storage and exhaust free space. Each file must have an identifiable outcome. A failed or partial batch must retain the originals needed for recovery.
 2. **Check everyday workflows.** Verify folder selection with collapsed and filtered rows, cover-only imports, both comparison dividers, automatic refresh and F9 placement on offset monitors. Test the Wayland fallback separately.
 3. **Test installation and rollback.** Check upgrades from 1.4, custom executable names, Restart now, crashes, clean exits and the second launch. Verify released checksums on clean Linux installations.
-4. **Repeat regression checks on main.** RC 2 consolidated all 19 feature branches. Compare future tagged builds with the previous release and retain recovery, folder tree, cover-only and updater tests.
+4. **Repeat regression checks on main.** Compare future tagged builds with the previous release and retain recovery, folder tree, cover-only and updater tests.
 
 ## Planned releases
 
 These are development priorities. Each release needs regression tests before publication. Preserve the single main branch, reviewable changes, original audio and existing keyboard workflows.
 
-| Version | Scope | Acceptance checks |
+| Priority | Scope | Acceptance checks |
 |---|---|---|
-| Future — Desktop workflow | Toolbar and shortcut customization, remembered geometry, spreadsheet editing and paste, drag-and-drop organization, context menus, waveform seeking, task manager, progress estimates and themes | Verify filtered paste, keyboard navigation, high DPI and window placement. |
-| Future — Automation | Saved conditional action sequences, scheduled verification, CLI batch dry runs, reviewed download-folder organization, settings and metadata migration | Compare dry runs to previews. Require review before changing incoming files. |
+| Hardware validation | Test integrated and discrete Vulkan devices, lost devices and CPU-only systems | Compare results, fallback messages, elapsed time and memory against CPU runs. |
+| Desktop workflow | Toolbar and shortcut customization, remembered geometry, spreadsheet editing and paste, drag-and-drop organization, context menus, waveform seeking, task manager, progress estimates and themes | Verify filtered paste, keyboard navigation, high DPI and window placement. |
+| Automation | Saved conditional action sequences, scheduled verification, CLI batch dry runs, reviewed download-folder organization, settings and metadata migration | Compare dry runs to previews. Require review before changing incoming files. |
 
 ## Proposed follow-up
 
@@ -54,3 +57,7 @@ These are development priorities. Each release needs regression tests before pub
 - Assess additional lyrics providers for licensing and availability. See the [feature review](FEATURE-REVIEW.md) for comparisons.
 
 [GitHub issues](https://github.com/Bolkarr/GrooveTag/issues) · [Historical milestones](https://github.com/Bolkarr/GrooveTag/milestones) · [Contributing](CONTRIBUTING.md)
+
+## Research after hardware validation
+
+Potential 3.x experiments include local transcription, timestamped karaoke lyrics, music classification and vocal separation. These are proposals without a release date. Evaluate licensing, offline operation, resource use and CPU alternatives before committing to a provider or model.

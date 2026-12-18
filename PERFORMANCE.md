@@ -1,5 +1,13 @@
 # GrooveTag performance checks
 
+## 2.8 RC 1 measurements
+
+One local debug run on 10,000 generated FLAC files took 8.44 s cold and 0.63–0.75 s for three cached passes. Four filters over 100,000 rows took 15–25 ms each. Use an isolated writable XDG_CACHE_HOME. A run without a writable cache failed the cache-hit assertion. Machine load and storage vary between runs.
+
+The software Vulkan FFT test compared two windows against CPU transforms. A missing driver forced two batches onto CPU and produced matching energy totals with a visible error status. These checks establish behavior only. No hardware speedup has been measured.
+
+For physical devices, scan the same directory with Spectra on and a fixed worker count. Alternate CPU only and automatic Vulkan runs. Record the adapter shown, driver, elapsed time, peak memory, report differences and fallback messages. Check file and PCM hashes independently. Keep cold and warm cache results separate.
+
 ## 2.3 archive verification
 
 Four generated six-second FLAC files took 711 ms serially and 451 ms with three workers and spectral analysis in one local debug run. Both scans yielded identical baseline file entries. The second pass may benefit from the filesystem cache. Repeat with `cargo test --locked parallel_matches_serial -- --nocapture`. Measure representative albums and storage before choosing worker counts.

@@ -10,7 +10,9 @@ A Linux music tag editor and archive manager written in Rust. Browse nested albu
 
 ## Archive analysis in 2.8
 
-This cumulative prerelease packages five sequential milestones.
+Upgrade from 2.3 using **Help → Check and install update → Restart now** in the AppImage. The restart option appears after installation. Versions 2.4 through 2.7 were development milestones bundled into 2.8 RC 1.
+
+[User guide](GUIDE.md) · [Release checklist](TODO.md) · [Performance tests](PERFORMANCE.md) · [Roadmap](ROADMAP.md)
 
 - 2.4 chooses archive workers using CPU count, available memory and disk type. AVX2-capable x86 CPUs use a specialized fingerprint comparison.
 - 2.5 batches spectrum calculations on Vulkan. Each batch starts with a CPU reference check. A detected failure switches the scan to CPU and displays the reason and troubleshooting steps.
@@ -23,13 +25,13 @@ In Tools → Archive protection enable Spectra and hover over result paths. Sele
 Tested with software Vulkan and a missing driver. Physical GPU performance remains unmeasured.
 
 
-Tools → Archive protection now runs up to four workers, compares acoustic fingerprints across small timing shifts and offers optional spectral warnings. Scans remain read-only. Low high-frequency energy can reflect the music or mastering and never proves a transcode.
+**Protect your collection.** Archive scans are read-only. A spectral warning alone cannot establish how a recording was encoded. See [CPU fallback and troubleshooting](GUIDE.md#spectra-and-cpu-fallback) and [analysis limits](REFERENCE.md#archive-analysis-methods).
 
 Tools → Album audit and artwork summarizes storage, play time, formats, lyrics and artwork coverage. Review artist spelling suggestions for checked tracks, then approve any edits through the normal verified write process.
 
 Check CD online compares a complete disc of numbered 16-bit stereo 44.1 kHz FLAC tracks against AccurateRip and CTDB. Only disc layout identifiers leave the computer. This first version checks zero offset only. Other pressings, pregaps and drive offsets can prevent a match.
 
-This is a prerelease. Keep independent backups and review findings before editing.
+Keep independent backups and review findings before editing.
 
 ## Verified exports in 2.2
 

@@ -2,17 +2,18 @@
 
 The main goal is to make a large archive safe to maintain while keeping familiar file lists, keyboard shortcuts and previews. This is a review of published features and the supplied Tag&Rename screenshots. It does not benchmark competing programs or cover every product.
 
-## Status in 2.3 RC 1
+## Status in 2.8 RC 1
 
 | Workflow | Available | Opportunity |
 |---|---|---|
 | Online comparison | Combined search, individual field sources and back cover export | Compare additional artwork types and editions |
 | Library performance | SQLite metadata cache, incremental reads, worker controls and thumbnail reuse | Profile large mixed libraries and startup |
-| Archive verification | Baselines and read-only CLI reports | Benchmark large and remote archives |
-| Duplicate review | File and sample comparisons | Show playlist references before resolving duplicates |
+| Archive verification | Adaptive parallel scans, PCM and file baselines, read-only CLI reports and zero-offset CD checks | Benchmark large and remote archives |
+| Duplicate review | Exact files, identical PCM, shifted Chromaprint comparisons and A/B playback | Show playlist references before resolving duplicates |
 | Identification | Local fingerprints and optional AcoustID in F10, edition ranking in F9 | Suggest missing tracks across editions |
 | Portable copies | Queued profiles, incremental checks and relative playlists | Test saved queue recovery across mount changes |
-| Album audit | Artwork checks, brightness comparison, cropping and reports | Compare detailed image differences |
+| Album audit | Cover ranking, edge detail, aspect ratio, cropping, spelling previews and coverage reports | Compare detailed image differences |
+| Spectra | Sampled spectrograms, high-frequency and clipping advisories, Vulkan with CPU fallback | Benchmark physical GPUs and evaluate false positives |
 | ReplayGain | MP3 and FLAC track and grouped album analysis | Review group membership before measuring |
 | Spreadsheet workflows | CSV exchange and saved cleanup rules | Preview rectangular paste and keyboard fill-down |
 | Karaoke and classical | LRC, GrooveTag SYLT, timing shifts and classical credits | Support more languages and external timing formats |

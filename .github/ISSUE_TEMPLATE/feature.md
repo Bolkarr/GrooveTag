@@ -15,3 +15,5 @@ Use invented filenames and fields. Include selection scope and expected preview.
 ## Safety and acceptance checks
 
 What should happen with missing tags, existing destinations, offline providers or interrupted writes? How can we verify success?
+
+For performance proposals, describe a representative library, hardware, CPU fallback and how you would compare results without changing source files.

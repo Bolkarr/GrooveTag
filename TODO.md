@@ -83,6 +83,10 @@ See the [workflow plan](ROADMAP.md#planned-releases) for the next engineering pr
 
 ## 2.4 through 2.8
 
+- [x] Run 81 offline tests, the 10,000-file benchmark and five live tests including the 2.3 AppImage upgrade. The live MusicBrainz request passed after retries.
+- [x] Verify release signatures, checksums, the packaged desktop window and DEB/RPM installation and removal.
+- [x] Check sampled clipping, high-rate advisories, thumbnail contrast and long fingerprint offsets.
+
 - [x] Compare serial and parallel archive hashes, long and short fingerprint offsets, and software Vulkan against CPU spectra.
 - [x] Force a missing Vulkan driver and compare both fallback batches against CPU output.
 - [ ] Benchmark real Intel, AMD and NVIDIA devices, test device removal and measure network mounts.
