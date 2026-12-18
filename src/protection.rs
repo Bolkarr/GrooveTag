@@ -306,6 +306,44 @@ fn aligned(a: &[u32], b: &[u32]) -> bool {
     }
     true
 }
+// Longer offsets require at least 128 overlapping varied fingerprint frames.
+fn recording_shift(a: &[u32], b: &[u32]) -> Option<i32> {
+    for offset in 0..=24usize {
+        for (x, y, sign) in [(a, b, 1), (b, a, -1)] {
+            if offset == 0 && sign < 0 {
+                continue;
+            }
+            let Some(rest) = x.get(offset..) else {
+                continue;
+            };
+            if offset > 4 && rest.len().min(y.len()) < 128 {
+                continue;
+            }
+            if aligned(rest, y) {
+                return Some(sign * offset as i32);
+            }
+        }
+    }
+    None
+}
+fn comparison(a: &Entry, b: &Entry) -> String {
+    if a.sha256 == b.sha256 {
+        return "Identical file hashes • either copy".into();
+    }
+    if a.audio() == b.audio() {
+        return "Same decoded audio • compare tags and cover art".into();
+    }
+    let lossless = |e: &Entry| {
+        matches!(e.codec.as_str(), "flac" | "alac" | "wavpack" | "ape")
+            || e.codec.starts_with("pcm_")
+    };
+    let hint = match (lossless(a), lossless(b)) {
+        (true, false) => "A has a potentially lossless codec",
+        (false, true) => "B has a potentially lossless codec",
+        _ => "Compare both recordings by ear",
+    };
+    format!("{hint} • different audio, verify the edition before choosing")
+}
 fn duplicates(files: &Files, rows: &mut Vec<Row>, stop: &AtomicBool) -> Result<()> {
     let mut exact = HashMap::new();
     let mut samples = HashMap::new();
@@ -332,12 +370,18 @@ fn duplicates(files: &Files, rows: &mut Vec<Row>, stop: &AtomicBool) -> Result<(
         samples.insert(e.audio(), (path, e));
         if e.fingerprint.len() >= 64 {
             let time = e.samples / e.rate;
-            if let Some(&(p, x)) = (time.saturating_sub(1)..=time + 1)
+            if let Some((p, x, shift)) = (time.saturating_sub(3)..=time + 3)
                 .filter_map(|k| buckets.get(&k))
                 .flatten()
-                .find(|(_, x)| related(&e.fingerprint, &x.fingerprint))
+                .find_map(|&(p, x)| {
+                    recording_shift(&e.fingerprint, &x.fingerprint).map(|s| (p, x, s))
+                })
             {
                 add(Kind::Similar, p, x);
+                rows.last_mut()
+                    .unwrap()
+                    .detail
+                    .push_str(&format!(" • A offset {shift:+} fingerprint frames vs B"));
             }
             buckets.entry(time).or_default().push((path, e));
         }
@@ -909,6 +953,7 @@ impl App {
                     });
                 ui.separator();
                 if let Some((a, b)) = &panel.pair {
+                    ui.label(comparison(&r.snapshot.files[a], &r.snapshot.files[b]));
                     for (label, p) in [("A", a), ("B", b)] {
                         ui.horizontal(|ui| {
                             ui.strong(label);
@@ -1158,4 +1203,13 @@ fn parallel_matches_serial_and_offset_is_bounded() -> Result<()> {
     assert!(related(&fp, &fp[4..]));
     assert!(!related(&fp, &fp[5..]));
     Ok(())
+}
+#[test]
+fn longer_alignment() {
+    let a: Vec<_> = (0..220u32).map(|v| v.wrapping_mul(2654435761)).collect();
+    assert_eq!(recording_shift(&a, &a[20..]), Some(20));
+    assert_eq!(recording_shift(&a[20..], &a), Some(-20));
+    assert_eq!(recording_shift(&a, &a[25..]), None);
+    assert_eq!(recording_shift(&a[..100], &a[20..]), None);
+    assert_eq!(recording_shift(&[5; 200], &[5; 200]), None);
 }
