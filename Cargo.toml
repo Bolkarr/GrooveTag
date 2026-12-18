@@ -1,6 +1,6 @@
 [package]
 name="groovetag"
-version="2.4.0-rc.1"
+version="2.5.0-rc.1"
 edition="2021"
 license="GPL-3.0-or-later"
 
@@ -21,3 +21,6 @@ image={version="0.25",default-features=false,features=["jpeg","png"]}
 csv="1"
 semver="1"
 rusqlite = { version = "0.32", features = ["bundled"] }
+wgpu={version="24",default-features=false,features=["wgsl"]}
+pollster="0.4"
+bytemuck="1"

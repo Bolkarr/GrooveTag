@@ -1,3 +1,4 @@
+mod gpu;
 mod spectrum;
 use super::*;
 use serde::{Deserialize, Serialize};
@@ -129,7 +130,11 @@ pub(crate) fn identify(path: &Path) -> Result<Vec<u32>> {
         .map(|v| u32::from_ne_bytes(v.try_into().unwrap()))
         .collect())
 }
-fn inspect(path: &Path, similar: bool, spectral: bool) -> Result<(Entry, Option<String>)> {
+fn inspect(
+    path: &Path,
+    similar: bool,
+    spectral: &Option<gpu::Engine>,
+) -> Result<(Entry, Option<String>)> {
     let stamp = || -> Result<_> {
         let m = path.symlink_metadata()?;
         ensure!(m.is_file(), "Expected regular file");
@@ -143,8 +148,9 @@ fn inspect(path: &Path, similar: bool, spectral: bool) -> Result<(Entry, Option<
     );
     let hash = library::integrity::digest(path)?;
     let mut signal = spectrum::Spectrum::new(stream.rate, stream.channels);
+    signal.engine = spectral.clone().unwrap_or_default();
     let (bytes, pcm) = convert::pcm_observed(path, |chunk| {
-        if spectral {
+        if spectral.is_some() {
             signal.observe(chunk)
         }
     })?;
@@ -392,13 +398,13 @@ fn run(
     stop: &AtomicBool,
     notify: impl Fn(String),
 ) -> Result<Report> {
-    run_options(root, baseline, similar, false, 1, stop, notify)
+    run_options(root, baseline, similar, None, 1, stop, notify)
 }
 fn run_options(
     root: &Path,
     baseline: Option<&Path>,
     similar: bool,
-    spectral: bool,
+    spectral: Option<gpu::Engine>,
     workers: usize,
     stop: &AtomicBool,
     notify: impl Fn(String),
@@ -432,6 +438,7 @@ fn run_options(
     let mut rows = vec![];
     let mut bad = HashSet::new();
     let mut similar_skipped = 0;
+    let spectral = &spectral;
     let workers = workers.clamp(1, convert::cpu_count().min(4));
     for (batch, chunk) in paths.chunks(workers).enumerate() {
         ensure!(!stop.load(Ordering::Relaxed), "Cancelled");
@@ -522,6 +529,8 @@ fn run_options(
 #[derive(Default)]
 pub struct Panel {
     spectral: bool,
+    cpu_only: bool,
+    engine: gpu::Engine,
     workers: usize,
     pub open: bool,
     root: PathBuf,
@@ -555,7 +564,8 @@ impl Panel {
         let root = self.root.clone();
         let base = compare.then(|| root.join(&self.filename));
         let similar = self.similar;
-        let spectral = self.spectral;
+        self.engine = gpu::Engine::new(self.spectral && !self.cpu_only);
+        let spectral = self.spectral.then(|| self.engine.clone());
         let workers = self.workers;
         self.pair = None;
         self.report = None;
@@ -724,6 +734,7 @@ impl App {
                         .on_hover_text(
                             "Sample high-frequency energy in the first channel. Advisory only.",
                         );
+                    ui.checkbox(&mut panel.cpu_only, "CPU only");
                     if ui.button("Scan archive").clicked() {
                         panel.start(false);
                     }
@@ -736,6 +747,16 @@ impl App {
                     );
                 });
             });
+            let status = panel.engine.status();
+            if !status.is_empty() {
+                ui.label(
+                    RichText::new(&status).color(if status.starts_with("CPU fallback") {
+                        ui.visuals().warn_fg_color
+                    } else {
+                        ui.visuals().text_color()
+                    }),
+                );
+            }
             if panel.pending.is_some() {
                 ui.horizontal(|ui| {
                     ui.spinner();
@@ -1068,7 +1089,15 @@ fn parallel_matches_serial_and_offset_is_bounded() -> Result<()> {
     let one = run(dir.path(), None, false, &stop, |_| {})?;
     eprintln!("Serial {:?}", start.elapsed());
     let start = std::time::Instant::now();
-    let many = run_options(dir.path(), None, false, true, 3, &stop, |_| {})?;
+    let many = run_options(
+        dir.path(),
+        None,
+        false,
+        Some(Default::default()),
+        3,
+        &stop,
+        |_| {},
+    )?;
     eprintln!("Parallel with spectrum {:?}", start.elapsed());
     assert_eq!(many.errors, 0);
     assert_eq!(

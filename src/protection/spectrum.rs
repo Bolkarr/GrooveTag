@@ -2,6 +2,8 @@
 // the decoded stream used for the archive hash.
 const N: usize = 1024;
 pub(super) struct Spectrum {
+    pub engine: super::gpu::Engine,
+    batch: Vec<f32>,
     rate: usize,
     stride: usize,
     skip: usize,
@@ -13,6 +15,8 @@ pub(super) struct Spectrum {
 impl Spectrum {
     pub fn new(rate: u64, channels: u64) -> Self {
         Self {
+            engine: Default::default(),
+            batch: vec![],
             rate: rate as usize,
             stride: channels as usize * 4,
             skip: 0,
@@ -34,17 +38,24 @@ impl Spectrum {
             self.data.extend_from_slice(&bytes[..take]);
             bytes = &bytes[take..];
             if self.data.len() == N * self.stride {
-                self.window();
+                self.batch.extend(
+                    self.data.chunks_exact(self.stride).map(|f| {
+                        i32::from_le_bytes(f[..4].try_into().unwrap()) as f32 / 2147483648.
+                    }),
+                );
+                if self.batch.len() == 64 * N {
+                    self.flush()
+                }
                 self.data.clear();
                 self.skip = (self.rate / 2 - N) * self.stride;
             }
         }
     }
-    fn window(&mut self) {
+    pub(super) fn cpu(input: &[f32]) -> Vec<f64> {
         use std::f64::consts::TAU;
         let mut v = [(0., 0.); N];
-        for (i, frame) in self.data.chunks_exact(self.stride).enumerate() {
-            let sample = i32::from_le_bytes(frame[..4].try_into().unwrap()) as f64 / 2147483648.;
+        for (i, &value) in input.iter().enumerate() {
+            let sample = value as f64;
             let j = i.reverse_bits() >> (usize::BITS - N.ilog2());
             v[j].0 = sample * (0.5 - 0.5 * (TAU * i as f64 / N as f64).cos());
         }
@@ -63,10 +74,31 @@ impl Spectrum {
                 }
             }
         }
+        v[..=N / 2].iter().map(|(x, y)| x * x + y * y).collect()
+    }
+    fn flush(&mut self) {
+        if self.batch.is_empty() {
+            return;
+        }
+        let mut batch = std::mem::take(&mut self.batch);
+        let first = Self::cpu(&batch[..N]);
+        if let Some(data) = self.engine.compute(&batch, &first) {
+            for frame in data.chunks_exact(513) {
+                self.record(frame.iter().map(|x| *x as f64))
+            }
+        } else {
+            self.record(first.into_iter());
+            for frame in batch[N..].chunks_exact(N) {
+                self.record(Self::cpu(frame).into_iter())
+            }
+        }
+        batch.clear();
+        self.batch = batch;
+    }
+    fn record(&mut self, values: impl Iterator<Item = f64>) {
         let mut energy = 0.;
         let mut upper = 0.;
-        for (i, (x, y)) in v[..=N / 2].iter().enumerate().skip(1) {
-            let e = x * x + y * y;
+        for (i, e) in values.enumerate().skip(1) {
             energy += e;
             if i * self.rate >= N * 16000 {
                 upper += e;
@@ -78,7 +110,8 @@ impl Spectrum {
             self.high += upper;
         }
     }
-    pub fn warning(&self) -> Option<String> {
+    pub fn warning(&mut self) -> Option<String> {
+        self.flush();
         (self.windows>=10 && self.high<self.total*1e-6).then(||format!("Very little energy above 16 kHz in {} sampled windows • first channel only. Mastering or instrumentation can explain this. No proof of transcoding.",self.windows))
     }
 }
@@ -98,5 +131,22 @@ fn low_band_is_advisory() {
             s.observe(chunk)
         }
         assert_eq!(s.warning().is_some(), warn);
+    }
+}
+#[test]
+#[ignore = "run with VK_DRIVER_FILES pointing to a missing ICD"]
+fn missing_driver_fallback() {
+    let mut s = Spectrum::new(44100, 1);
+    s.engine = super::gpu::Engine::new(true);
+    let mut cpu = Spectrum::new(44100, 1);
+    for i in 0..2 {
+        let data: Vec<_> = (0..N * 8).map(|j| ((j + i) as f32 * 0.08).sin()).collect();
+        s.batch = data.clone();
+        cpu.batch = data;
+        s.flush();
+        cpu.flush();
+        assert_eq!((s.total, s.high), (cpu.total, cpu.high));
+        assert!(s.engine.status().contains("CPU fallback"));
+        assert!(s.engine.status().contains("Vulkan"));
     }
 }
