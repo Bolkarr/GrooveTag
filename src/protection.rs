@@ -16,6 +16,8 @@ use std::{
 type Files = BTreeMap<PathBuf, Entry>;
 #[derive(Serialize, Deserialize, Clone)]
 struct Entry {
+    #[serde(skip)]
+    chart: Vec<[u8; 32]>,
     sha256: String,
     pcm: String,
     rate: u64,
@@ -167,8 +169,10 @@ fn inspect(
     };
     ensure!(stamp()? == before, "Changed while scanning");
     let hex = |d: &[u8]| d.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let advice = signal.warning();
     Ok((
         Entry {
+            chart: signal.chart,
             sha256: hex(&hash),
             pcm: hex(&pcm),
             samples,
@@ -179,7 +183,7 @@ fn inspect(
             bytes: before.2,
             fingerprint,
         },
-        signal.warning(),
+        advice,
     ))
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -730,7 +734,7 @@ impl App {
                     ui.add(
                         DragValue::new(&mut panel.workers).range(1..=convert::cpu_count().min(4)),
                     );
-                    ui.checkbox(&mut panel.spectral, "Spectral warnings")
+                    ui.checkbox(&mut panel.spectral, "Spectra • hover a result path")
                         .on_hover_text(
                             "Sample high-frequency energy in the first channel. Advisory only.",
                         );
@@ -850,7 +854,46 @@ impl App {
                                 ui.add_sized([166., 22.], Label::new(text).truncate());
                                 let path = row.path.display().to_string();
                                 ui.add_sized([width * 0.29, 22.], Label::new(&path).truncate())
-                                    .on_hover_text(path);
+                                    .on_hover_ui(|ui| {
+                                        ui.label(path);
+                                        if let Some(e) = r
+                                            .snapshot
+                                            .files
+                                            .get(&row.path)
+                                            .filter(|e| !e.chart.is_empty())
+                                        {
+                                            ui.label(format!(
+                                                "First channel • 0–{} Hz ↑ • time → • −90 to 0 dB",
+                                                e.rate / 2
+                                            ));
+                                            let (rect, _) = ui.allocate_exact_size(
+                                                eg::vec2(384., 128.),
+                                                eg::Sense::hover(),
+                                            );
+                                            let dx = 384. / e.chart.len() as f32;
+                                            for (i, col) in e.chart.iter().enumerate() {
+                                                for (j, &v) in col.iter().enumerate() {
+                                                    let pos = rect.left_bottom()
+                                                        + eg::vec2(
+                                                            i as f32 * dx,
+                                                            -4. * (j + 1) as f32,
+                                                        );
+                                                    ui.painter().rect_filled(
+                                                        eg::Rect::from_min_size(
+                                                            pos,
+                                                            eg::vec2(dx, 4.),
+                                                        ),
+                                                        0.,
+                                                        eg::Color32::from_rgb(
+                                                            v,
+                                                            v.saturating_sub(128).saturating_mul(2),
+                                                            90,
+                                                        ),
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    });
                                 ui.add_sized(
                                     [width * 0.71 - 275., 22.],
                                     Label::new(&row.detail).truncate(),

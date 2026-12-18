@@ -11,6 +11,10 @@ pub(super) struct Spectrum {
     windows: usize,
     total: f64,
     high: f64,
+    ultrasonic: f64,
+    pub chart: Vec<[u8; 32]>,
+    step: usize,
+    count: usize,
 }
 impl Spectrum {
     pub fn new(rate: u64, channels: u64) -> Self {
@@ -24,6 +28,10 @@ impl Spectrum {
             windows: 0,
             total: 0.,
             high: 0.,
+            ultrasonic: 0.,
+            chart: vec![],
+            step: 1,
+            count: 0,
         }
     }
     pub fn observe(&mut self, mut bytes: &[u8]) {
@@ -96,15 +104,34 @@ impl Spectrum {
         self.batch = batch;
     }
     fn record(&mut self, values: impl Iterator<Item = f64>) {
+        let mut bands = [0f64; 32];
+        let mut ultra = 0.;
         let mut energy = 0.;
         let mut upper = 0.;
         for (i, e) in values.enumerate().skip(1) {
+            bands[(i - 1) / 16] += e;
+            if i * self.rate >= 22050 * N {
+                ultra += e;
+            }
             energy += e;
             if i * self.rate >= N * 16000 {
                 upper += e;
             }
         }
+        if self.count.is_multiple_of(self.step) {
+            if self.chart.len() == 128 {
+                self.chart = self.chart.iter().step_by(2).copied().collect();
+                self.step *= 2;
+            }
+            self.chart.push(
+                bands.map(|e| {
+                    ((10. * (e / 65536.).log10() + 90.) * 255. / 90.).clamp(0., 255.) as u8
+                }),
+            );
+        }
+        self.count += 1;
         if energy > 0.001 {
+            self.ultrasonic += ultra;
             self.windows += 1;
             self.total += energy;
             self.high += upper;
@@ -112,6 +139,9 @@ impl Spectrum {
     }
     pub fn warning(&mut self) -> Option<String> {
         self.flush();
+        if self.windows >= 10 && self.rate >= 88200 && self.ultrasonic < self.total * 1e-8 {
+            return Some("Little energy above 22.05 kHz at high sample rate • possible upsampling or filtered master. First channel only, inconclusive.".into());
+        }
         (self.windows>=10 && self.high<self.total*1e-6).then(||format!("Very little energy above 16 kHz in {} sampled windows • first channel only. Mastering or instrumentation can explain this. No proof of transcoding.",self.windows))
     }
 }
@@ -149,4 +179,15 @@ fn missing_driver_fallback() {
         assert!(s.engine.status().contains("CPU fallback"));
         assert!(s.engine.status().contains("Vulkan"));
     }
+}
+#[test]
+fn high_rate_chart() {
+    let mut s = Spectrum::new(96000, 1);
+    for _ in 0..512 {
+        s.record((0..513).map(|i| if i == 40 { 100. } else { 0. }))
+    }
+    assert!(s.warning().unwrap().contains("upsampling"));
+    assert_eq!(s.chart.len(), 128);
+    assert!(s.chart[0][2] > 0);
+    assert_eq!(s.chart[0][31], 0);
 }
