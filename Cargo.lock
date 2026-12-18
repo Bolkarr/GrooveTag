@@ -975,14 +975,16 @@ dependencies = [
 
 [[package]]
 name = "groovetag"
-version = "2.2.0-rc.2"
+version = "2.3.0-rc.1"
 dependencies = [
  "anyhow",
+ "crc32fast",
  "csv",
  "eframe",
  "id3",
  "image",
  "lofty",
+ "quick-xml",
  "regex",
  "rusqlite",
  "rustix 1.1.6",

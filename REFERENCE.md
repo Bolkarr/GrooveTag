@@ -1,4 +1,4 @@
-# GrooveTag 2.2 RC reference
+# GrooveTag 2.3 RC reference
 
 [User guide](GUIDE.md) · [Build instructions](README.md#running) · [Release history](CHANGELOG.md)
 
@@ -104,7 +104,7 @@ Run the playlist test with TEST_FFPLAY=1 and SDL_AUDIODRIVER=dummy to exercise a
 
 Once a baseline exists, use a terminal, cron or a systemd timer to run the command below. Pick a new report filename for each run.
 
-    ./GrooveTag-2.2.0-rc.2-x86_64.AppImage --verify-archive "$HOME/Music" > "verification-$(date +%s).csv"
+    ./GrooveTag-2.3.0-rc.1-x86_64.AppImage --verify-archive "$HOME/Music" > "verification-$(date +%s).csv"
 
 An optional final argument selects another baseline path, absolute or relative to the library root. This mode runs without a desktop, network checks or automatic updates. It never writes a baseline. It outputs a CSV to standard output and does not enable fuzzy matching. No timer is installed by GrooveTag.
 
@@ -118,7 +118,7 @@ A baseline records the root path, UTC Unix timestamp, relative paths, whole-file
 
 ## Native packages
 
-The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-2.2.0-rc.2-x86_64.deb or sudo dnf install ./GrooveTag-2.2.0-rc.2-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
+The AppImage is the primary Linux download. Experimental Debian and RPM packages install the executable, guide, icon and desktop entry. Verify the corresponding .sha256 file first. Use sudo apt install ./GrooveTag-2.3.0-rc.1-x86_64.deb or sudo dnf install ./GrooveTag-2.3.0-rc.1-x86_64.rpm on the respective distribution. Remove with sudo apt remove groovetag or sudo dnf remove groovetag. On RPM systems install a distribution-compatible FFmpeg build with the codecs you need.
 
 The native package smoke test uses isolated package roots without dependency resolution. Clean desktop distribution testing and Flatpak remain open. The new free-space check estimates backups, temporary files and growth before a batch and again before each write. Other processes, quotas, filesystem overhead and unusually large metadata can still exhaust storage. The estimate does not reserve space.
 
@@ -130,3 +130,9 @@ To repeat the generated scan and restore test run GROOVETAG_SCAN_COUNT=10000 car
 The saved plan at `$XDG_CONFIG_HOME/groovetag/exports-v1.json` defaults to `~/.config/groovetag/exports-v1.json`. It includes absolute source and destination paths, file identity and settings. Restore checks inode, size and change time. Reuse requires fresh audio verification and selected metadata checks. A portable cover is compared against the resized source image. ReplayGain is measured again on reuse. Saved plans are limited to 32 MiB.
 
 CUE positions are multiples of 1/75 second. The decoder streams signed 32-bit PCM into successive track ranges. GrooveTag checks each output against the corresponding sample count, rate, channels and SHA-256. Early EOF, extra data or a changed source prevents publication. Linux no-replace rename publishes the complete folder.
+
+## Archive analysis methods
+
+Archive protection hashes the entire decoded stream. An optional spectral check observes the same bytes without a second decode. It applies a 1024-sample Hann window every half second to channel one. After at least ten nonquiet windows, energy above 16 kHz below one millionth of total non-DC energy triggers an advisory. Baseline schema and CLI exit codes are unchanged.
+
+Disc verification requires a single contiguous audio disc starting at sector zero. GrooveTag streams interleaved stereo PCM, checks each decoded length against the FLAC header and checks file stamps before and after reading. It compares AccurateRip v1 and v2 checksums separately at offset zero. CTDB uses a 5880-frame stride, excluding the first stride and the final stride plus remainder. Database requests contain layout data only. Checksums are computed locally. No parity repair or offset search is performed.

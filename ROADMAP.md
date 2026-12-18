@@ -1,6 +1,6 @@
 # GrooveTag roadmap
 
-**Current public build — [2.2.0-rc.2](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.2.0-rc.2)**
+**Current public build — [2.3.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.3.0-rc.1)**
 
 [Release history](CHANGELOG.md) · [Test checklist](TODO.md) · [Guide](GUIDE.md)
 
@@ -15,6 +15,7 @@
 | 2.0 | Signed updates, pending save review, optional rollback, retained originals and modification times | Independent metadata checks cover artist, title and album in MP3 and FLAC. Test additional formats and filesystems. |
 | 2.1 | Combined catalog search, cached results, field sources, album folder review, larger covers and Help restart | Back covers export separately. Test more live catalogs and complex editions. |
 | 2.2 | Saved export queues, pause and resume, worker suggestions, estimates, track gain, artwork limits, LRC and checked CUE splits | Single-image FLAC and continuous INDEX 01 only. Save plans explicitly. |
+| 2.3 | Parallel archive checks, spectral advisories, fingerprint alignment, spelling previews, coverage statistics and online CD checks | Zero-offset stereo FLAC discs only. Validate additional pressings and drive offsets. |
 
 ## Next decision — stable readiness
 
@@ -31,7 +32,6 @@ These are development priorities. Each release needs regression tests before pub
 
 | Version | Scope | Acceptance checks |
 |---|---|---|
-| 2.3 — Archive analysis | Cross-format acoustic matches, spectral warnings, AccurateRip and CTDB where applicable, missing and duplicate tracks, artist normalization, quality, lyric and artwork reports, statistics | Use known rips and distinct performances. Surface uncertainty and keep deletion manual. |
 | 2.4 — Desktop workflow | Toolbar and shortcut customization, remembered geometry, spreadsheet editing and paste, drag-and-drop organization, context menus, waveform seeking, task manager, progress estimates and themes | Verify filtered paste, keyboard navigation, high DPI and window placement. |
 | 2.5 — Automation | Saved conditional action sequences, scheduled verification, CLI batch dry runs, reviewed download-folder organization, settings and metadata migration | Compare dry runs to previews. Require review before changing incoming files. |
 

@@ -1,4 +1,4 @@
-## GrooveTag 2.2 release candidate
+## GrooveTag 2.3 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
 
@@ -107,7 +107,7 @@ Open the same library root and choose **Interrupted save • Review backups**. S
 
 From 2.0, the updater requires GitHub’s asset digest and a Sigstore bundle for the exact tag. The first update downloads a pinned Cosign executable into the private cache. If verification fails the existing application stays installed. To verify a manual download with Cosign, download the adjacent signature bundle and run
 
-    cosign verify-blob --bundle GrooveTag-2.2.0-rc.2-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.2.0-rc.2 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.2.0-rc.2-x86_64.AppImage
+    cosign verify-blob --bundle GrooveTag-2.3.0-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.3.0-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.3.0-rc.1-x86_64.AppImage
 
 
 Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
@@ -133,11 +133,15 @@ Open the top folder of your music collection. Choose Tools → Archive protectio
 
 Same audio • file changed means the file bytes changed while the decoded audio, rate and channel count matched. A tag or cover edit can do this. Audio changed warrants investigation. Possible move means one missing path and one new path have the same full-file checksum. Ambiguous moves remain separate findings. A decoder update can affect sample comparisons.
 
+**Workers** controls parallel decoding, up to four files or the available CPU count. Choose one on a slow mount. Cancel waits for active files. The command-line verifier continues to run serially.
+
+Select **Spectral warnings** before scanning, then open **Spectrum** to review tracks with little energy above 16 kHz. This samples the first channel at 44.1 kHz or above. Silence and very short recordings may produce no finding. A warning can reflect historical recording equipment, instruments or mastering. Absence of a warning cannot establish lossless provenance. Warnings appear in the full CSV and stay separate from baseline changes.
+
 ## Compare duplicates
 
 Exact copy means matching file SHA-256. Identical PCM means matching decoded samples, rate and channel count with different file bytes. Neither is a recommendation to delete. Check artwork, credits and playlist references.
 
-Enable the Chromaprint option before scanning to look for similar recordings across formats. This local check uses up to the first 90 seconds of tracks with similar durations. It needs an FFmpeg build with the Chromaprint muxer. Short, silent, edited or time-shifted tracks may not match. Similar intros can cause false matches. Use Duplicates → Compare and the A and B Play buttons to listen with FFplay. Nothing is uploaded or automatically removed.
+Enable the Chromaprint option before scanning to look for similar recordings across formats. This local check allows shifts of up to four fingerprint frames and uses up to the first 90 seconds of tracks with similar durations. It needs an FFmpeg build with the Chromaprint muxer. Short, silent, edited or time-shifted tracks may not match. Similar intros can cause false matches. Use Duplicates → Compare and the A and B Play buttons to listen with FFplay. Nothing is uploaded or automatically removed.
 
 ## Identify tracks with F10
 
@@ -170,6 +174,13 @@ Recheck existing reruns the audio comparison, checks source artist, album and ti
 For playback leveling, check mono or stereo MP3 and FLAC tracks, then **Tools → ReplayGain**. Use single-album mode only when all checked tracks, including hidden ones, belong to one album. FFmpeg's replaygain filter measures each track and, in album mode, the joined audio. Album analysis opens all selected inputs together. Analyze and preview tags, inspect the gain and peak values, then apply. Track mode retains existing album values. The player must support ReplayGain. This writes metadata only and uses the normal backup and audio verification process. Closing analysis discards results and stops after active measurements finish.
 
 ## Album audit and artwork
+
+The summary covers all loaded tracks. Lyrics counts include nonempty plain lyrics tags or a nonempty regular lowercase .lrc sidecar. The audit does not validate lyric timing or count embedded synchronized lyrics alone. Artwork counts require a readable embedded cover. MP3 bitrates below 160 kbps are flagged for review. Export CSV includes bitrate, duration, bytes and coverage.
+
+**Preview artist spellings** appears when checked tracks in the current album have suggestions. GrooveTag groups artist and album artist names across the loaded library by case and whitespace. A unique most frequent spelling is proposed. Ties are skipped. Review the names carefully, particularly stylized capitalization. Cancel leaves files unchanged.
+
+**Check CD online** sends a derived disc ID to AccurateRip and sector offsets to CTDB. Choose the entire album in this dialog, regardless of checkboxes. Turn off Combine CD / Disc folders to check one CD at a time. Use a single complete audio CD with consecutive track numbers starting at 1, 16-bit 44.1 kHz stereo FLAC, whole CD sectors and no hidden lead-in. Results report the best single AccurateRip pressing and CTDB disc CRC separately. Zero matches or an unavailable lookup does not establish corruption. The feature never repairs or deletes files.
+
 
 Open a folder. **Tools → Album audit and artwork** checks all loaded tracks, including hidden and unchecked rows. Close the window to stop the scan. Export CSV writes a new timestamped report under the open folder. It includes local paths, so review it before sharing.
 

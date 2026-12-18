@@ -2,7 +2,7 @@
 
 Checked items are available in a public prerelease. Open items are proposed work. See [release history](CHANGELOG.md) and [milestone goals](ROADMAP.md).
 
-## Available through 2.2 RC 2
+## Available through 2.3 RC 1
 
 - [x] Browse recursive folders, select branches, filter files and resize columns.
 - [x] Edit checked tags, import and rename by mask, embed artwork and inspect legacy ID3.
@@ -47,7 +47,14 @@ Checked items are available in a public prerelease. Open items are proposed work
 - [x] Split continuous single-file FLAC CUE albums and verify decoded ranges.
 - [ ] Test removable storage, additional companion types, multi-file sheets and pregap policies.
 
-See the [2.3–2.5 plan](ROADMAP.md#planned-releases) for the next engineering priorities.
+## 2.3 archive analysis
+
+- [x] Compare parallel and serial hashes, detect shifted fingerprints and report spectral advisories.
+- [x] Show artist spelling previews, bitrate, lyrics, artwork and archive totals.
+- [x] Test zero-offset checksums on generated audio and query public AccurateRip and CTDB records.
+- [ ] Validate end to end on known physical rips and add offset searches, pregap handling and other lossless containers.
+
+See the [2.4–2.5 plan](ROADMAP.md#planned-releases) for the next engineering priorities.
 
 ## Stable release checks
 

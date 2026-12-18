@@ -1,5 +1,9 @@
 # GrooveTag performance checks
 
+## 2.3 archive verification
+
+Four generated six-second FLAC files took 711 ms serially and 451 ms with three workers and spectral analysis in one local debug run. Both scans yielded identical baseline file entries. The second pass may benefit from the filesystem cache. Repeat with `cargo test --locked parallel_matches_serial -- --nocapture`. Measure representative albums and storage before choosing worker counts.
+
 ## 2.1 combined search
 
 The opt-in live_combined test searched iTunes and MusicBrainz for Abbey Road in parallel. One run returned 24 rows in 979 ms on the first query and the same count in 0.25 ms on the repeat. This measures query and result handling before rendering. Network latency and catalog contents vary. Run `cargo test --locked live_combined -- --ignored --nocapture` to repeat with network access. The in-memory metadata cache reuses up to 48 entries for ten minutes. Artwork downloads are separate.

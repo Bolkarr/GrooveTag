@@ -1,3 +1,4 @@
+mod spectrum;
 use super::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -128,7 +129,7 @@ pub(crate) fn identify(path: &Path) -> Result<Vec<u32>> {
         .map(|v| u32::from_ne_bytes(v.try_into().unwrap()))
         .collect())
 }
-fn inspect(path: &Path, similar: bool) -> Result<Entry> {
+fn inspect(path: &Path, similar: bool, spectral: bool) -> Result<(Entry, Option<String>)> {
     let stamp = || -> Result<_> {
         let m = path.symlink_metadata()?;
         ensure!(m.is_file(), "Expected regular file");
@@ -141,7 +142,12 @@ fn inspect(path: &Path, similar: bool) -> Result<Entry> {
         "Invalid audio properties"
     );
     let hash = library::integrity::digest(path)?;
-    let (bytes, pcm) = convert::pcm(path)?;
+    let mut signal = spectrum::Spectrum::new(stream.rate, stream.channels);
+    let (bytes, pcm) = convert::pcm_observed(path, |chunk| {
+        if spectral {
+            signal.observe(chunk)
+        }
+    })?;
     ensure!(bytes % (4 * stream.channels) == 0, "Incomplete sample");
     let samples = bytes / (4 * stream.channels);
     ensure!(
@@ -155,20 +161,24 @@ fn inspect(path: &Path, similar: bool) -> Result<Entry> {
     };
     ensure!(stamp()? == before, "Changed while scanning");
     let hex = |d: &[u8]| d.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    Ok(Entry {
-        sha256: hex(&hash),
-        pcm: hex(&pcm),
-        samples,
-        rate: stream.rate,
-        channels: stream.channels,
-        codec: stream.codec,
-        art: stream.art,
-        bytes: before.2,
-        fingerprint,
-    })
+    Ok((
+        Entry {
+            sha256: hex(&hash),
+            pcm: hex(&pcm),
+            samples,
+            rate: stream.rate,
+            channels: stream.channels,
+            codec: stream.codec,
+            art: stream.art,
+            bytes: before.2,
+            fingerprint,
+        },
+        signal.warning(),
+    ))
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Kind {
+    Spectrum,
     New,
     Scanned,
     Unchanged,
@@ -184,6 +194,7 @@ enum Kind {
 impl Kind {
     fn title(self) -> &'static str {
         match self {
+            Self::Spectrum => "Spectral advisory",
             Self::Scanned => "Scanned",
             Self::New => "New",
             Self::Unchanged => "Unchanged",
@@ -215,6 +226,12 @@ struct Report {
     compared: bool,
 }
 pub(crate) fn related(a: &[u32], b: &[u32]) -> bool {
+    (0..=4).any(|offset| {
+        aligned(&a[offset.min(a.len())..], b)
+            || (offset > 0 && aligned(a, &b[offset.min(b.len())..]))
+    })
+}
+fn aligned(a: &[u32], b: &[u32]) -> bool {
     let n = a.len().min(b.len());
     if n < 64 {
         return false;
@@ -329,6 +346,17 @@ fn run(
     stop: &AtomicBool,
     notify: impl Fn(String),
 ) -> Result<Report> {
+    run_options(root, baseline, similar, false, 1, stop, notify)
+}
+fn run_options(
+    root: &Path,
+    baseline: Option<&Path>,
+    similar: bool,
+    spectral: bool,
+    workers: usize,
+    stop: &AtomicBool,
+    notify: impl Fn(String),
+) -> Result<Report> {
     ensure!(
         root.is_absolute() && root.is_dir(),
         "Open a library folder first"
@@ -358,29 +386,61 @@ fn run(
     let mut rows = vec![];
     let mut bad = HashSet::new();
     let mut similar_skipped = 0;
-    for (i, p) in paths.iter().enumerate() {
+    let workers = workers.clamp(1, convert::cpu_count().min(4));
+    for (batch, chunk) in paths.chunks(workers).enumerate() {
         ensure!(!stop.load(Ordering::Relaxed), "Cancelled");
-        let path = p.strip_prefix(root)?.to_owned();
-        notify(format!("{} / {} • {}", i + 1, paths.len(), path.display()));
-        match inspect(p, similar) {
-            Ok(e) => {
-                if similar && e.fingerprint.len() < 64 {
-                    similar_skipped += 1;
+        notify(format!(
+            "{} / {} • {}",
+            batch * workers + 1,
+            paths.len(),
+            chunk[0].strip_prefix(root)?.display()
+        ));
+        let results = if workers == 1 {
+            vec![inspect(&chunk[0], similar, spectral)]
+        } else {
+            std::thread::scope(|scope| {
+                let jobs = chunk
+                    .iter()
+                    .map(|p| scope.spawn(move || inspect(p, similar, spectral)))
+                    .collect::<Vec<_>>();
+                jobs.into_iter()
+                    .map(|j| {
+                        j.join()
+                            .unwrap_or_else(|_| Err(anyhow::anyhow!("Scan worker interrupted")))
+                    })
+                    .collect()
+            })
+        };
+        for (p, result) in chunk.iter().zip(results) {
+            let path = p.strip_prefix(root)?.to_owned();
+            match result {
+                Ok((e, advice)) => {
+                    if let Some(detail) = advice {
+                        rows.push(Row {
+                            kind: Kind::Spectrum,
+                            path: path.clone(),
+                            other: None,
+                            detail,
+                        });
+                    }
+                    if similar && e.fingerprint.len() < 64 {
+                        similar_skipped += 1;
+                    }
+                    files.insert(path, e);
                 }
-                files.insert(path, e);
-            }
-            Err(e) => {
-                bad.insert(path.clone());
-                rows.push(Row {
-                    kind: Kind::Unreadable,
-                    path,
-                    other: None,
-                    detail: format!("{e:#}"),
-                });
+                Err(e) => {
+                    bad.insert(path.clone());
+                    rows.push(Row {
+                        kind: Kind::Unreadable,
+                        path,
+                        other: None,
+                        detail: format!("{e:#}"),
+                    });
+                }
             }
         }
+        ensure!(!stop.load(Ordering::Relaxed), "Cancelled");
     }
-    ensure!(!stop.load(Ordering::Relaxed), "Cancelled");
     notify("Comparing audio and files…".into());
     if let Some(o) = &old {
         compare(&files, &o.files, &bad, &mut rows);
@@ -415,6 +475,8 @@ fn run(
 
 #[derive(Default)]
 pub struct Panel {
+    spectral: bool,
+    workers: usize,
     pub open: bool,
     root: PathBuf,
     filename: String,
@@ -439,11 +501,16 @@ impl Panel {
             };
         }
         self.open = true;
+        if self.workers == 0 {
+            self.workers = convert::cpu_count().min(2);
+        }
     }
     fn start(&mut self, compare: bool) {
         let root = self.root.clone();
         let base = compare.then(|| root.join(&self.filename));
         let similar = self.similar;
+        let spectral = self.spectral;
+        let workers = self.workers;
         self.pair = None;
         self.report = None;
         self.search.clear();
@@ -454,9 +521,17 @@ impl Panel {
         self.stop = Arc::default();
         let stop = self.stop.clone();
         std::thread::spawn(move || {
-            let r = run(&root, base.as_deref(), similar, &stop, |line| {
-                let _ = tx.send(Event::Progress(line));
-            });
+            let r = run_options(
+                &root,
+                base.as_deref(),
+                similar,
+                spectral,
+                workers,
+                &stop,
+                |line| {
+                    let _ = tx.send(Event::Progress(line));
+                },
+            );
             let _ = tx.send(Event::Finish(r));
         });
     }
@@ -588,6 +663,14 @@ impl App {
                     );
                 });
                 ui.horizontal_wrapped(|ui| {
+                    ui.label("Workers");
+                    ui.add(
+                        DragValue::new(&mut panel.workers).range(1..=convert::cpu_count().min(4)),
+                    );
+                    ui.checkbox(&mut panel.spectral, "Spectral warnings")
+                        .on_hover_text(
+                            "Sample high-frequency energy in the first channel. Advisory only.",
+                        );
                     if ui.button("Scan archive").clicked() {
                         panel.start(false);
                     }
@@ -617,7 +700,7 @@ impl App {
                     .iter()
                     .filter(|row| {
                         !row.kind.duplicate()
-                            && !matches!(row.kind, Kind::Unchanged | Kind::Scanned)
+                            && !matches!(row.kind, Kind::Unchanged | Kind::Scanned | Kind::Spectrum)
                             && row.kind != Kind::Unreadable
                     })
                     .count();
@@ -626,9 +709,15 @@ impl App {
                     ui.label(format!("{} short tracks or unavailable fingerprints. Check FFmpeg Chromaprint support.",r.similar_skipped));
                 }
                 ui.horizontal_wrapped(|ui| {
-                    for (i, name) in ["Findings", "Changes", "Duplicates", "All results"]
-                        .iter()
-                        .enumerate()
+                    for (i, name) in [
+                        "Findings",
+                        "Changes",
+                        "Duplicates",
+                        "All results",
+                        "Spectrum",
+                    ]
+                    .iter()
+                    .enumerate()
                     {
                         ui.selectable_value(&mut panel.filter, i, *name);
                     }
@@ -644,9 +733,13 @@ impl App {
                             0 => !matches!(row.kind, Kind::Unchanged | Kind::Scanned),
                             1 => {
                                 !row.kind.duplicate()
-                                    && !matches!(row.kind, Kind::Unchanged | Kind::Scanned)
+                                    && !matches!(
+                                        row.kind,
+                                        Kind::Unchanged | Kind::Scanned | Kind::Spectrum
+                                    )
                             }
                             2 => row.kind.duplicate(),
+                            4 => row.kind == Kind::Spectrum,
                             _ => true,
                         };
                         include
@@ -894,4 +987,50 @@ mod tests {
         assert!(run(root, None, false, &AtomicBool::new(true), |_| {}).is_err());
         Ok(())
     }
+}
+
+#[test]
+fn parallel_matches_serial_and_offset_is_bounded() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    for i in 0..4 {
+        let file = dir.path().join(format!("{i}.flac"));
+        ensure!(
+            std::process::Command::new("ffmpeg")
+                .args([
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    &format!("sine=frequency={}:duration=6", 440 + 100 * i)
+                ])
+                .arg(&file)
+                .status()?
+                .success(),
+            "fixture"
+        );
+    }
+    let stop = AtomicBool::default();
+    let start = std::time::Instant::now();
+    let one = run(dir.path(), None, false, &stop, |_| {})?;
+    eprintln!("Serial {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+    let many = run_options(dir.path(), None, false, true, 3, &stop, |_| {})?;
+    eprintln!("Parallel with spectrum {:?}", start.elapsed());
+    assert_eq!(many.errors, 0);
+    assert_eq!(
+        many.rows
+            .iter()
+            .filter(|r| r.kind == Kind::Spectrum)
+            .count(),
+        4
+    );
+    assert_eq!(
+        serde_json::to_vec(&one.snapshot.files)?,
+        serde_json::to_vec(&many.snapshot.files)?
+    );
+    let fp: Vec<u32> = (0..100u32).map(|v| v.wrapping_mul(2654435761)).collect();
+    assert!(related(&fp, &fp[4..]));
+    assert!(!related(&fp, &fp[5..]));
+    Ok(())
 }

@@ -2,6 +2,16 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [2.3.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.3.0-rc.1) — Archive analysis and disc checks
+
+Tools → Archive protection now runs up to four workers, compares acoustic fingerprints across small timing shifts and offers optional spectral warnings. Scans remain read-only. Low high-frequency energy can reflect the music or mastering and never proves a transcode.
+
+Tools → Album audit and artwork summarizes storage, play time, formats, lyrics and artwork coverage. Review artist spelling suggestions for checked tracks, then approve any edits through the normal verified write process.
+
+Check CD online compares a complete disc of numbered 16-bit stereo 44.1 kHz FLAC tracks against AccurateRip and CTDB. Only disc layout identifiers leave the computer. This first version checks zero offset only. Other pressings, pregaps and drive offsets can prevent a match.
+
+This is a prerelease. Keep independent backups and review findings before editing.
+
 ## [2.2.0-rc.2](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.2.0-rc.2) — Resumable exports and verified CUE splitting
 
 F9 opens a separate desktop window again. Drag the title bar or resize from the edges. On Wayland the desktop controls initial placement.

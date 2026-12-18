@@ -1,11 +1,13 @@
 [package]
 name="groovetag"
-version="2.2.0-rc.2"
+version="2.3.0-rc.1"
 edition="2021"
 license="GPL-3.0-or-later"
 
 [dependencies]
 sha2="0.10"
+crc32fast="1"
+quick-xml="0.41"
 rustix={version="1",features=["fs","process"]}
 id3="1.16"
 serde={version="1", features=["derive"]}

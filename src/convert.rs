@@ -62,6 +62,7 @@ const PRESETS: &[Preset] = &[
     ),
 ];
 pub(crate) struct Stream {
+    pub(crate) bits: u32,
     pub(crate) codec: String,
     pub(crate) rate: u64,
     pub(crate) channels: u64,
@@ -101,6 +102,10 @@ pub(crate) fn probe(path: &Path) -> Result<Stream> {
         "Expected one audio stream and optional artwork"
     );
     Ok(Stream {
+        bits: a["bits_per_raw_sample"]
+            .as_str()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or_default(),
         codec: a["codec_name"].as_str().unwrap_or_default().into(),
         rate: a["sample_rate"]
             .as_str()
@@ -140,6 +145,9 @@ pub(crate) fn ffmpeg(path: &Path) -> Command {
     cmd
 }
 pub(crate) fn pcm(path: &Path) -> Result<(u64, Vec<u8>)> {
+    pcm_observed(path, |_| {})
+}
+pub(crate) fn pcm_observed(path: &Path, mut observe: impl FnMut(&[u8])) -> Result<(u64, Vec<u8>)> {
     use sha2::{Digest, Sha256};
     let errors = tempfile::tempfile()?;
     let mut child = ffmpeg(path)
@@ -148,7 +156,22 @@ pub(crate) fn pcm(path: &Path) -> Result<(u64, Vec<u8>)> {
         .stdout(Stdio::piped())
         .spawn()?;
     let mut h = Sha256::new();
-    let bytes = std::io::copy(&mut child.stdout.take().unwrap(), &mut h);
+    let bytes = (|| -> std::io::Result<u64> {
+        use std::io::Read;
+        let mut pipe = child.stdout.take().unwrap();
+        let mut data = [0u8; 32768];
+        let mut count = 0;
+        loop {
+            let n = pipe.read(&mut data)?;
+            if n == 0 {
+                break;
+            }
+            h.update(&data[..n]);
+            observe(&data[..n]);
+            count += n as u64;
+        }
+        Ok(count)
+    })();
     let success = child.wait()?.success();
     let bytes = bytes?;
     ensure!(

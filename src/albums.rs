@@ -1,3 +1,4 @@
+mod disc;
 use super::*;
 use lofty::prelude::{Accessor, TaggedFileExt};
 use sha2::{Digest, Sha256};
@@ -35,6 +36,8 @@ impl Art {
     }
 }
 struct Row {
+    spellings: Vec<(usize, String)>,
+    lyrics: String,
     song: Song,
     art: Option<Art>,
     issues: Vec<String>,
@@ -57,7 +60,22 @@ fn number(s: &str) -> (Option<u32>, Option<u32>) {
 fn inspect(song: Song) -> Row {
     let (track, tracks) = number(&song.tags[5]);
     let (disc, discs) = number(&song.tags[6]);
+    let plain = !song.tags[10].trim().is_empty();
+    let timed = song
+        .path
+        .with_extension("lrc")
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() > 0);
+    let lyrics = match (plain, timed) {
+        (true, true) => "Embedded + LRC",
+        (true, false) => "Embedded",
+        (false, true) => "LRC present",
+        _ => "No plain lyrics or LRC",
+    }
+    .to_string();
     let mut r = Row {
+        spellings: vec![],
+        lyrics,
         song,
         art: None,
         issues: vec![],
@@ -87,6 +105,18 @@ fn inspect(song: Song) -> Row {
     }
     if disc.is_none() && !r.song.tags[6].trim().is_empty() {
         r.issues.push("Invalid disc number".into());
+    }
+    if !plain && !timed {
+        r.issues.push("No plain lyrics or LRC".into());
+    }
+    if r.song.bitrate > 0
+        && r.song.bitrate < 160
+        && r.song
+            .path
+            .extension()
+            .is_some_and(|v| v.eq_ignore_ascii_case("mp3"))
+    {
+        r.issues.push("MP3 below 160 kbps".into());
     }
     if !r.song.art {
         r.issues.push("Missing artwork".into());
@@ -128,6 +158,24 @@ fn sequence(label: &str, numbers: &[u32], totals: BTreeSet<u32>, warnings: &mut 
     }
 }
 impl Album {
+    fn artist_jobs(&self) -> Vec<Job> {
+        self.rows
+            .iter()
+            .filter(|r| r.song.selected && !r.spellings.is_empty())
+            .map(|r| {
+                let mut tags = r.song.tags.clone();
+                for (i, v) in &r.spellings {
+                    tags[*i] = v.clone();
+                }
+                Job {
+                    dest: r.song.path.clone(),
+                    song: r.song.clone(),
+                    tags,
+                    target: None,
+                }
+            })
+            .collect()
+    }
     fn audit(&mut self) {
         let mut discs = BTreeMap::<u32, Vec<&Row>>::new();
         for r in &self.rows {
@@ -212,6 +260,29 @@ fn scan(files: Vec<Song>) -> Vec<Album> {
     audit_files(files, false, |_| true)
 }
 fn audit_files(files: Vec<Song>, combine: bool, progress: impl Fn(usize) -> bool) -> Vec<Album> {
+    let mut names = BTreeMap::<String, BTreeMap<String, usize>>::new();
+    for song in &files {
+        for i in [0, 7] {
+            let clean = song.tags[i]
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            if !clean.is_empty() {
+                *names
+                    .entry(clean.to_lowercase())
+                    .or_default()
+                    .entry(clean)
+                    .or_default() += 1;
+            }
+        }
+    }
+    let preferred: BTreeMap<_, _> = names
+        .into_iter()
+        .filter_map(|(key, variants)| {
+            let (name, n) = variants.iter().max_by_key(|(_, count)| **count)?;
+            (variants.values().filter(|v| *v == n).count() == 1).then(|| (key, name.clone()))
+        })
+        .collect();
     let mut groups = BTreeMap::new();
     for (i, s) in files.into_iter().enumerate() {
         if !progress(i) {
@@ -226,7 +297,21 @@ fn audit_files(files: Vec<Song>, combine: bool, progress: impl Fn(usize) -> bool
         if inferred.is_some() {
             dir.pop();
         }
-        let mut row = inspect(s.clone());
+        let mut row = inspect(s);
+        let s = &row.song;
+        for i in [0, 7] {
+            let value = &s.tags[i];
+            let key = value
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase();
+            if let Some(name) = preferred.get(&key).filter(|v| *v != value) {
+                row.spellings.push((i, name.clone()));
+                row.issues
+                    .push(format!("{} spelling • consider {}", LABEL[i], name));
+            }
+        }
         if let Some(d) = inferred {
             if s.tags[6].trim().is_empty() {
                 row.disc = d;
@@ -256,6 +341,9 @@ fn audit_files(files: Vec<Song>, combine: bool, progress: impl Fn(usize) -> bool
 }
 #[derive(Default)]
 pub struct Panel {
+    disc_pending: Option<disc::Check>,
+    disc_notice: String,
+    summary: String,
     combine: bool,
     pub open: bool,
     pub preview: bool,
@@ -309,9 +397,47 @@ impl Panel {
         });
     }
 }
+fn statistics(albums: &[Album]) -> String {
+    let mut formats = BTreeMap::<String, usize>::new();
+    let (mut count, mut art, mut lyrics, mut secs, mut bytes, mut flagged) =
+        (0usize, 0usize, 0usize, 0u64, 0u64, 0usize);
+    for r in albums.iter().flat_map(|a| &a.rows) {
+        count += 1;
+        art += usize::from(r.art.is_some());
+        lyrics += usize::from(r.lyrics != "No plain lyrics or LRC");
+        secs += r.song.secs;
+        bytes += r.song.bytes;
+        flagged += usize::from(!r.issues.is_empty());
+        *formats
+            .entry(
+                r.song
+                    .path
+                    .extension()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_uppercase(),
+            )
+            .or_default() += 1;
+    }
+    let formats = formats
+        .into_iter()
+        .map(|(name, n)| format!("{name} {n}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{count} tracks • {:.1} h • {:.2} GiB • {art} covers • {lyrics} lyrics or LRC • {flagged} flagged • {formats}",secs as f64/3600.,bytes as f64/1073741824.)
+}
 fn report(albums: &[Album], root: &Path) -> Result<String> {
     let mut w = csv::Writer::from_writer(Vec::new());
-    w.write_record(["File", "Album warnings", "Track warnings", "Artwork"])?;
+    w.write_record([
+        "File",
+        "Album warnings",
+        "Track warnings",
+        "Artwork",
+        "Lyrics",
+        "kbps",
+        "Seconds",
+        "Bytes",
+    ])?;
     for a in albums {
         for r in &a.rows {
             w.write_record([
@@ -319,6 +445,10 @@ fn report(albums: &[Album], root: &Path) -> Result<String> {
                 a.warnings.join(" • "),
                 r.issues.join(" • "),
                 r.art.map(Art::label).unwrap_or_default(),
+                r.lyrics.clone(),
+                r.song.bitrate.to_string(),
+                r.song.secs.to_string(),
+                r.song.bytes.to_string(),
             ])?;
         }
     }
@@ -365,6 +495,7 @@ impl App {
             ctx.request_repaint_after(std::time::Duration::from_millis(160));
             match rx.try_recv() {
                 Ok(v) => {
+                    p.summary = statistics(&v);
                     p.albums = v;
                     p.pending = None;
                 }
@@ -407,6 +538,8 @@ impl App {
             if p.albums.is_empty() {
                 return;
             }
+            ui.add(Label::new(&p.summary).truncate())
+                .on_hover_text(&p.summary);
             let prev = p.index;
             ComboBox::from_id_salt("audit_album")
                 .width(610.)
@@ -431,6 +564,8 @@ impl App {
                     }
                 });
             if prev != p.index {
+                p.disc_pending = None;
+                p.disc_notice.clear();
                 p.source = None;
                 p.status.clear();
                 p.path.clear();
@@ -438,12 +573,19 @@ impl App {
                 p.entire = false;
             }
             let a = &p.albums[p.index];
+            disc::controls(ui, a, &mut p.disc_pending, &mut p.disc_notice);
             let mut show = None;
             ScrollArea::vertical()
                 .id_salt("warnings")
                 .max_height(86.)
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
+if a.rows.iter().any(|r|r.song.selected&&!r.spellings.is_empty()) && ui.button("Preview artist spellings").on_hover_text("Checked tracks in this album only. Compare case and spacing before applying.").clicked(){
+let jobs=a.artist_jobs();
+if self.cover.is_some(){p.status="Reset queued artwork first".into();}
+else if let Err(e)=validate(&self.root,&jobs){p.status=e.to_string();}
+else{self.jobs=jobs;p.preview=true;p.open=false;}
+}
                         if ui.button("Show album").clicked() {
                             show = Some(None);
                         }
@@ -498,10 +640,18 @@ impl App {
             let mut load = None;
             ScrollArea::both()
                 .id_salt("auditrows")
-                .max_height((ctx.screen_rect().height() * 0.33).min(310.))
+                .max_height((ctx.screen_rect().height() * 0.33 - 65.).clamp(90., 245.))
                 .show(ui, |ui| {
                     Grid::new("albumtracks").striped(true).show(ui, |ui| {
-                        for h in ["Disc", "Track", "File name", "Embedded image", "Findings"] {
+                        for h in [
+                            "Disc",
+                            "Track",
+                            "File name",
+                            "Embedded image",
+                            "Lyrics",
+                            "kbps",
+                            "Findings",
+                        ] {
                             ui.strong(h);
                         }
                         ui.end_row();
@@ -526,6 +676,8 @@ impl App {
                             } else {
                                 ui.label("—");
                             }
+                            ui.label(&r.lyrics);
+                            ui.label(r.song.bitrate.to_string());
                             ui.label(r.issues.join(" • "));
                             ui.end_row();
                         }
@@ -687,6 +839,7 @@ impl App {
             p.open = false;
         }
         if !p.open {
+            p.disc_pending = None;
             p.source = None;
             p.albums.clear();
             p.pending = None;
@@ -762,6 +915,25 @@ mod tests {
         app.albums.source = Some((buf.into_inner(), tex));
         let output = ctx.run(Default::default(), |ctx| app.album_dialog(ctx));
         assert!(!output.shapes.is_empty());
+        Ok(())
+    }
+    #[test]
+    fn artist_and_lyrics_summary() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut song = fixture(tmp.path())?;
+        song.tags[0] = "  the   band  ".into();
+        song.tags[7] = "The Band".into();
+        song.selected = true;
+        let mut other = song.clone();
+        other.tags[0] = "The Band".into();
+        other.selected = false;
+        let a = scan(vec![song.clone(), other]);
+        let j = a[0].artist_jobs();
+        assert_eq!(j.len(), 1);
+        assert_eq!(j[0].tags[0], "The Band");
+        assert_eq!(j[0].song.tags[0], "  the   band  ");
+        fs::write(song.path.with_extension("lrc"), "[00:00] Hello")?;
+        assert!(statistics(&scan(vec![song])).contains("1 lyrics or LRC"));
         Ok(())
     }
     #[test]

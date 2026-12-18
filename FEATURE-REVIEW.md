@@ -2,7 +2,7 @@
 
 The main goal is to make a large archive safe to maintain while keeping familiar file lists, keyboard shortcuts and previews. This is a review of published features and the supplied Tag&Rename screenshots. It does not benchmark competing programs or cover every product.
 
-## Status in 2.2 RC 2
+## Status in 2.3 RC 1
 
 | Workflow | Available | Opportunity |
 |---|---|---|
@@ -16,7 +16,7 @@ The main goal is to make a large archive safe to maintain while keeping familiar
 | ReplayGain | MP3 and FLAC track and grouped album analysis | Review group membership before measuring |
 | Spreadsheet workflows | CSV exchange and saved cleanup rules | Preview rectangular paste and keyboard fill-down |
 | Karaoke and classical | LRC, GrooveTag SYLT, timing shifts and classical credits | Support more languages and external timing formats |
-| Disc images | Verified single-FLAC CUE splits | Investigate pregap handling and rip verification |
+| Disc images | Verified single-FLAC CUE splits | Extend zero-offset FLAC verification to pregaps and other containers |
 | Automation | Archive verification, rule previews, saved filters and folder watch | Rule playlists and persistent monitoring |
 
 The [roadmap](ROADMAP.md) prioritizes a subset of these opportunities. See the [checklist](TODO.md) for outstanding release tests.
@@ -42,7 +42,7 @@ The [roadmap](ROADMAP.md) prioritizes a subset of these opportunities. See the [
 | [MediaMonkey](https://www.mediamonkey.com/windows/) | Device synchronization, duplicate management and organization | Preview incremental updates by destination. |
 | [dBpoweramp](https://www.dbpoweramp.com/dmc.htm) | Multi Encoder and ReplayGain | Produce several verified output profiles from one selection. |
 | [fre:ac](https://www.freac.org/) | CUE sheets, playlists and command-line conversion | Retain track order and sidecar files across export. |
-| [CUETools](https://cue.tools/wiki/CUETools) | AccurateRip and CTDB verification | Add external checks for eligible CD rips. These answer a different question from verifying a conversion against its local source. |
+| [CUETools](https://cue.tools/wiki/CUETools) | AccurateRip and CTDB verification | Compare eligible FLAC discs at zero offset. These answer a different question from verifying a conversion against its local source. |
 
 ## Conversion safety
 
