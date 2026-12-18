@@ -2,7 +2,9 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
-## [2.2.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.2.0-rc.1) — Resumable exports and verified CUE splitting
+## [2.2.0-rc.2](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.2.0-rc.2) — Resumable exports and verified CUE splitting
+
+F9 opens a separate desktop window again. Drag the title bar or resize from the edges. On Wayland the desktop controls initial placement.
 
 Save an export queue, pause between files and restore it after restarting. Restored jobs recheck finished audio and refuse changed sources or conflicting outputs. Save the queue before starting if you want to resume later.
 

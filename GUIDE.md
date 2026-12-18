@@ -34,7 +34,7 @@ For a file named 02 - Café.flac, use Shift+F4 with %6 - %2 to extract track and
 
 ## Online lookup and artwork
 
-Check the files you want to update, then press F9. The search window centers on GrooveTag when it opens. On Wayland without global coordinates, the window appears inside GrooveTag. Some window managers control placement. Every field and the cover start unchecked.
+Check the files you want to update, then press F9. F9 opens a separate movable window with normal edge resizing. GrooveTag requests initial centering over the main window when coordinates are available. On Wayland the desktop may choose the position and decorations. Every field and the cover start unchecked.
 
 For multiple checked folders, choose the album folder at the top. CD 1 and CD 2 share their parent. Check that the selected folder contains only the intended edition. Switching folders resets field and artwork selections. After saving, reopen F9 to review another folder.
 
@@ -107,7 +107,7 @@ Open the same library root and choose **Interrupted save • Review backups**. S
 
 From 2.0, the updater requires GitHub’s asset digest and a Sigstore bundle for the exact tag. The first update downloads a pinned Cosign executable into the private cache. If verification fails the existing application stays installed. To verify a manual download with Cosign, download the adjacent signature bundle and run
 
-    cosign verify-blob --bundle GrooveTag-2.2.0-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.2.0-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.2.0-rc.1-x86_64.AppImage
+    cosign verify-blob --bundle GrooveTag-2.2.0-rc.2-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.2.0-rc.2 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.2.0-rc.2-x86_64.AppImage
 
 
 Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.

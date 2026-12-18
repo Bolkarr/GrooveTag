@@ -47,7 +47,21 @@ jobs:
               if xdotool search --onlyvisible --name "GrooveTag.*Music"; then break; fi
               sleep 1
             done
-            xdotool search --onlyvisible --name "GrooveTag.*Music"
+            main=$(xdotool search --onlyvisible --name "GrooveTag.*Music" | head -1)
+            sleep 2
+            xdotool windowfocus --sync "$main"
+            xdotool key F9
+            lookup=$(timeout 20 xdotool search --sync --onlyvisible --name "Load Album Titles from Web" | head -1)
+            test -n "$lookup" && test "$lookup" != "$main" || exit 1
+            sleep 1
+            xdotool windowmove --sync "$lookup" 45 61
+            xdotool windowsize "$lookup" 940 580
+            sleep 1
+            geometry=$(xdotool getwindowgeometry --shell "$lookup")
+            echo "$geometry"
+            for expected in X=45 Y=61 WIDTH=940 HEIGHT=580; do
+              grep -Fx "$expected" <<< "$geometry"
+            done
             kill "$pid" || true
           '
       - name: Test package installation and removal in isolated roots

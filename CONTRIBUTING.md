@@ -4,7 +4,7 @@ Check the [roadmap](ROADMAP.md), [open tasks](TODO.md) and [pull requests](https
 
 ## Choose the source
 
-The public 2.2 RC source is tagged `v2.2.0-rc.1`. Start contributions from `main` in your fork and target `main` in pull requests. Follow the [build instructions](README.md#running) to reproduce the tagged release.
+The public 2.2 RC source is tagged `v2.2.0-rc.2`. Start contributions from `main` in your fork and target `main` in pull requests. Follow the [build instructions](README.md#running) to reproduce the tagged release.
 
 ## Run checks
 
@@ -38,7 +38,7 @@ Contributions use GPL-3.0-or-later.
 
 To package a local build, install libxkbcommon-x11-0 and squashfs-tools with zstd support and run `packaging/appimage.sh` from the repository root. It checks the AppImage runtime against a pinned digest before packaging. If the upstream continuous asset changes, supply a matching local file via `APPIMAGE_RUNTIME` or review the upstream release and update the digest. The AppImage and checksum appear in `dist/`. The output inherits the build host’s glibc requirements.
 
-Create a draft release matching the Cargo version, for example `v2.2.0-rc.1`, then push that version tag at the reviewed commit. The Release AppImage workflow builds an optimized Linux executable and checks that the packaged window opens under Xvfb. A separate job attaches the packages and checksums to the draft. Compare the logged SHA-256 with the uploaded asset before publishing.
+Create a draft release matching the Cargo version, for example `v2.2.0-rc.2`, then push that version tag at the reviewed commit. The Release AppImage workflow builds an optimized Linux executable and checks that the packaged window opens under Xvfb. A separate job attaches the packages and checksums to the draft. Compare the logged SHA-256 with the uploaded asset before publishing.
 
 For the older glibc target, install ziglang 0.13.0 in a Python virtual environment on x86-64 Debian or Ubuntu. Run `cargo rustc --locked --release -- -C linker="$PWD/packaging/link-linux.sh"` and then `packaging/appimage.sh`. The latter requires squashfs-tools with zstd support and curl.
 

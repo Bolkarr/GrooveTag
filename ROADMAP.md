@@ -1,6 +1,6 @@
 # GrooveTag roadmap
 
-**Current public build — [2.2.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.2.0-rc.1)**
+**Current public build — [2.2.0-rc.2](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.2.0-rc.2)**
 
 [Release history](CHANGELOG.md) · [Test checklist](TODO.md) · [Guide](GUIDE.md)
 
