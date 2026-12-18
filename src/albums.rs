@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Art {
     thumb: [u8; 64],
+    detail: u32,
     size: [u32; 2],
     hash: [u8; 32],
     bytes: usize,
@@ -14,7 +15,12 @@ struct Art {
 impl Art {
     fn parse(b: &[u8]) -> Result<Self> {
         let img = decode_cover(b)?;
+        let gray = img
+            .resize_exact(96, 96, image::imageops::FilterType::Triangle)
+            .to_luma8();
+        let detail = detail_score(gray.as_raw());
         Ok(Self {
+            detail,
             thumb: img
                 .resize_exact(8, 8, image::imageops::FilterType::Triangle)
                 .to_luma8()
@@ -34,6 +40,16 @@ impl Art {
             self.bytes.div_ceil(1024)
         )
     }
+}
+// Mean absolute horizontal and vertical edge contrast on a fixed-size thumbnail.
+fn detail_score(gray: &[u8]) -> u32 {
+    gray.iter()
+        .enumerate()
+        .skip(96)
+        .filter(|(i, _)| i % 96 != 0)
+        .map(|(i, &v)| v.abs_diff(gray[i - 96]) as u32 + v.abs_diff(gray[i - 1]) as u32)
+        .sum::<u32>()
+        / (95 * 95 * 2)
 }
 struct Row {
     spellings: Vec<(usize, String)>,
@@ -123,6 +139,13 @@ fn inspect(song: Song) -> Row {
     } else if let Ok(a) = artwork(&r.song.path).and_then(|b| Art::parse(&b)) {
         if a.size[0].min(a.size[1]) < 500 {
             r.issues.push("Low resolution".into());
+        }
+        if a.detail < 3 {
+            r.issues
+                .push("Low edge detail • check for blur or minimal artwork".into());
+        }
+        if a.size[0].abs_diff(a.size[1]) > a.size[0].max(a.size[1]) / 5 {
+            r.issues.push("Non-square cover".into());
         }
         r.art = Some(a);
     } else {
@@ -227,8 +250,14 @@ impl Album {
                         .sum::<usize>()
                         < 64 * 10
                 }) {
-                    self.warnings
-                        .push("Similar brightness patterns • compare images manually".into());
+                    if let Some((song, a)) = self
+                        .rows
+                        .iter()
+                        .filter_map(|r| Some((&r.song, r.art?)))
+                        .max_by_key(|(_, a)| (a.detail >= 3, a.size[0].min(a.size[1]), a.detail))
+                    {
+                        self.warnings.push(format!("Similar brightness patterns • inspect {} ({}, edge detail {}) as a cover candidate",song.path.file_name().unwrap_or_default().to_string_lossy(),a.label(),a.detail));
+                    }
                 }
             }
         }
@@ -1015,4 +1044,15 @@ mod tests {
         assert_eq!(fs::read(song.path)?, original);
         Ok(())
     }
+}
+#[test]
+fn artwork_detail() {
+    assert_eq!(detail_score(&[80; 9216]), 0);
+    assert!(
+        detail_score(
+            &(0..9216)
+                .map(|i| if i % 2 == 0 { 0 } else { 255 })
+                .collect::<Vec<_>>()
+        ) > 100
+    );
 }

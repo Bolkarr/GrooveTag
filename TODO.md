@@ -2,7 +2,7 @@
 
 Checked items are available in a public prerelease. Open items are proposed work. See [release history](CHANGELOG.md) and [milestone goals](ROADMAP.md).
 
-## Available through 2.3 RC 1
+## Available through 2.8 RC 1
 
 - [x] Browse recursive folders, select branches, filter files and resize columns.
 - [x] Edit checked tags, import and rename by mask, embed artwork and inspect legacy ID3.
@@ -54,7 +54,7 @@ Checked items are available in a public prerelease. Open items are proposed work
 - [x] Test zero-offset checksums on generated audio and query public AccurateRip and CTDB records.
 - [ ] Validate end to end on known physical rips and add offset searches, pregap handling and other lossless containers.
 
-See the [2.4–2.5 plan](ROADMAP.md#planned-releases) for the next engineering priorities.
+See the [workflow plan](ROADMAP.md#planned-releases) for the next engineering priorities.
 
 ## Stable release checks
 
@@ -80,3 +80,10 @@ See the [2.4–2.5 plan](ROADMAP.md#planned-releases) for the next engineering p
 - [ ] Exercise Watch across a temporary network disconnect and reconnect.
 - [ ] Investigate signing, Flatpak, storage compatibility, WMA support and hybrid WavPack detection.
 - [ ] Benchmark concurrency on SSD and network libraries before expanding worker pools.
+
+## 2.4 through 2.8
+
+- [x] Compare serial and parallel archive hashes, long and short fingerprint offsets, and software Vulkan against CPU spectra.
+- [x] Force a missing Vulkan driver and compare both fallback batches against CPU output.
+- [ ] Benchmark real Intel, AMD and NVIDIA devices, test device removal and measure network mounts.
+- [ ] Evaluate artwork recommendations and sampled audio warnings against a labeled collection.

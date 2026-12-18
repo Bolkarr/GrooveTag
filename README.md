@@ -2,13 +2,26 @@
 
 A Linux music tag editor and archive manager written in Rust. Browse nested albums, edit checked fields across thousands of tracks, compare online releases, and verify audio before replacing a file.
 
-**2.3.0-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v2.3.0-rc.1). Development and release work now share one branch, `main`. Use the pinned build instructions below to reproduce this release.
+**2.8.0-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v2.8.0-rc.1). Development and release work now share one branch, `main`. Use the pinned build instructions below to reproduce this release.
 
-[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v2.3.0-rc.1/GrooveTag-2.3.0-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v2.3.0-rc.1/GrooveTag-2.3.0-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.3.0-rc.1)
+[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v2.8.0-rc.1/GrooveTag-2.8.0-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v2.8.0-rc.1/GrooveTag-2.8.0-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.0-rc.1)
 
 ![Nested music folders with checkboxes for batch editing](docs/GrooveTag-tree.png)
 
-## Archive analysis in 2.3
+## Archive analysis in 2.8
+
+This cumulative prerelease packages five sequential milestones.
+
+- 2.4 chooses archive workers using CPU count, available memory and disk type. AVX2-capable x86 CPUs use a specialized fingerprint comparison.
+- 2.5 batches spectrum calculations on Vulkan. Each batch starts with a CPU reference check. A detected failure switches the scan to CPU and displays the reason and troubleshooting steps.
+- 2.6 adds sampled spectrograms and an advisory for high-rate recordings with little ultrasonic energy.
+- 2.7 extends optional Chromaprint matching and adds guidance when comparing two recordings.
+- 2.8 flags possible clipping, low-detail artwork and non-square covers, and suggests a cover to inspect among visually similar images.
+
+In Tools → Archive protection enable Spectra and hover over result paths. Select CPU only to skip Vulkan. Integrity hashes and write verification stay on CPU. Findings are advisory. No automatic deletions or cover replacements.
+
+Tested with software Vulkan and a missing driver. Physical GPU performance remains unmeasured.
+
 
 Tools → Archive protection now runs up to four workers, compares acoustic fingerprints across small timing shifts and offers optional spectral warnings. Scans remain read-only. Low high-frequency energy can reflect the music or mastering and never proves a transcode.
 
@@ -73,13 +86,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-2.3.0-rc.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-2.3.0-rc.1-x86_64.AppImage
-    ./GrooveTag-2.3.0-rc.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-2.8.0-rc.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-2.8.0-rc.1-x86_64.AppImage
+    ./GrooveTag-2.8.0-rc.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-2.3.0-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-2.8.0-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -87,7 +100,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v2.3.0-rc.1
+    git switch --detach v2.8.0-rc.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 

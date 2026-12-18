@@ -1,4 +1,4 @@
-## GrooveTag 2.3 release candidate
+## GrooveTag 2.8 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
 
@@ -107,7 +107,7 @@ Open the same library root and choose **Interrupted save • Review backups**. S
 
 From 2.0, the updater requires GitHub’s asset digest and a Sigstore bundle for the exact tag. The first update downloads a pinned Cosign executable into the private cache. If verification fails the existing application stays installed. To verify a manual download with Cosign, download the adjacent signature bundle and run
 
-    cosign verify-blob --bundle GrooveTag-2.3.0-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.3.0-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.3.0-rc.1-x86_64.AppImage
+    cosign verify-blob --bundle GrooveTag-2.8.0-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.8.0-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.8.0-rc.1-x86_64.AppImage
 
 
 Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
@@ -141,7 +141,7 @@ Select **Spectral warnings** before scanning, then open **Spectrum** to review t
 
 Exact copy means matching file SHA-256. Identical PCM means matching decoded samples, rate and channel count with different file bytes. Neither is a recommendation to delete. Check artwork, credits and playlist references.
 
-Enable the Chromaprint option before scanning to look for similar recordings across formats. This local check allows shifts of up to four fingerprint frames and uses up to the first 90 seconds of tracks with similar durations. It needs an FFmpeg build with the Chromaprint muxer. Short, silent, edited or time-shifted tracks may not match. Similar intros can cause false matches. Use Duplicates → Compare and the A and B Play buttons to listen with FFplay. Nothing is uploaded or automatically removed.
+Enable the Chromaprint option before scanning to look for similar recordings across formats. This local check allows shifts of up to 24 fingerprint frames for pairs with at least 128 overlapping frames, or four frames for shorter comparisons and uses up to the first 90 seconds of tracks with similar durations. It needs an FFmpeg build with the Chromaprint muxer. Short, silent, edited or time-shifted tracks may not match. Similar intros can cause false matches. Use Duplicates → Compare and the A and B Play buttons to listen with FFplay. Nothing is uploaded or automatically removed.
 
 ## Identify tracks with F10
 
@@ -238,3 +238,11 @@ GrooveTag now caches metadata in a local SQLite database. Opening a folder still
 In Options, adjust Scan workers and Thumbnail cache (MiB). The default is up to four scan workers and 24 MiB of thumbnail textures. Try one worker on slow storage. Set the thumbnail limit to zero to disable reuse.
 
 Cache metadata on disk is on by default. The private database under $XDG_CACHE_HOME/groovetag or ~/.cache/groovetag includes paths and tags, which can contain lyrics. It can retain entries for moved or deleted tracks. Disable the option, use Clear metadata cache and refresh for a fresh read. The cache contains no audio or artwork bytes. Unavailable or damaged caches fall back to reading files.
+
+## Spectra and CPU fallback
+
+In Tools → Archive protection, enable Spectra before scanning. Hover a result path to see a time and frequency plot. Brighter cells indicate more energy. Each column summarizes a 1024-sample window from the first channel, initially every half second. Long tracks use wider intervals to keep at most 128 columns. Scans sample audio at 44.1 kHz and above. A sustained full-scale peak in sampled audio can indicate clipping. Filtering, instrumentation and mastering can also explain unusual plots.
+
+A CPU fallback notice gives the original error. Check that the matching Vulkan driver is installed and your account can access the render device under /dev/dri. Restart the scan to retry, or select CPU only before scanning. The scanner checks the first transform in every batch and retries failed batches on CPU. Hardware acceleration applies only to spectral analysis. Hashes, tagging, conversion and audio verification remain independent.
+
+Album audit checks the edge contrast of a 96×96 grayscale thumbnail. Simple or deliberately soft covers may show low detail. The suggestion favors detailed, large images among covers with similar brightness patterns. Compare visually before embedding.

@@ -2,6 +2,20 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [2.8.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.0-rc.1) — Archive analysis and artwork
+
+This cumulative prerelease packages five sequential milestones.
+
+- 2.4 chooses archive workers using CPU count, available memory and disk type. AVX2-capable x86 CPUs use a specialized fingerprint comparison.
+- 2.5 batches spectrum calculations on Vulkan. Each batch starts with a CPU reference check. A detected failure switches the scan to CPU and displays the reason and troubleshooting steps.
+- 2.6 adds sampled spectrograms and an advisory for high-rate recordings with little ultrasonic energy.
+- 2.7 extends optional Chromaprint matching and adds guidance when comparing two recordings.
+- 2.8 flags possible clipping, low-detail artwork and non-square covers, and suggests a cover to inspect among visually similar images.
+
+In Tools → Archive protection enable Spectra and hover over result paths. Select CPU only to skip Vulkan. Integrity hashes and write verification stay on CPU. Findings are advisory. No automatic deletions or cover replacements.
+
+Tested with software Vulkan and a missing driver. Physical GPU performance remains unmeasured.
+
 ## [2.3.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.3.0-rc.1) — Archive analysis and disc checks
 
 Tools → Archive protection now runs up to four workers, compares acoustic fingerprints across small timing shifts and offers optional spectral warnings. Scans remain read-only. Low high-frequency energy can reflect the music or mastering and never proves a transcode.

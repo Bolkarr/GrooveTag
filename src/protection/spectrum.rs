@@ -11,6 +11,7 @@ pub(super) struct Spectrum {
     windows: usize,
     total: f64,
     high: f64,
+    hot: usize,
     ultrasonic: f64,
     pub chart: Vec<[u8; 32]>,
     step: usize,
@@ -28,6 +29,7 @@ impl Spectrum {
             windows: 0,
             total: 0.,
             high: 0.,
+            hot: 0,
             ultrasonic: 0.,
             chart: vec![],
             step: 1,
@@ -89,6 +91,14 @@ impl Spectrum {
             return;
         }
         let mut batch = std::mem::take(&mut self.batch);
+        self.hot += batch
+            .chunks_exact(N)
+            .filter(|frame| {
+                frame
+                    .windows(3)
+                    .any(|w| w.iter().all(|x| *x >= 0.99997) || w.iter().all(|x| *x <= -0.99997))
+            })
+            .count();
         let first = Self::cpu(&batch[..N]);
         if let Some(data) = self.engine.compute(&batch, &first) {
             for frame in data.chunks_exact(513) {
@@ -139,6 +149,17 @@ impl Spectrum {
     }
     pub fn warning(&mut self) -> Option<String> {
         self.flush();
+        let band = self.band();
+        if self.hot == 0 {
+            return band;
+        }
+        Some(format!(
+            "Possible clipping in {} first-channel sample windows • check full-scale peaks. {}",
+            self.hot,
+            band.unwrap_or_default()
+        ))
+    }
+    fn band(&self) -> Option<String> {
         if self.windows >= 10 && self.rate >= 88200 && self.ultrasonic < self.total * 1e-8 {
             return Some("Little energy above 22.05 kHz at high sample rate • possible upsampling or filtered master. First channel only, inconclusive.".into());
         }
@@ -190,4 +211,11 @@ fn high_rate_chart() {
     assert_eq!(s.chart.len(), 128);
     assert!(s.chart[0][2] > 0);
     assert_eq!(s.chart[0][31], 0);
+}
+#[test]
+fn peak_runs() {
+    let mut s = Spectrum::new(44100, 1);
+    s.batch = vec![0.; N];
+    s.batch[10..13].fill(-1.);
+    assert!(s.warning().unwrap().contains("clipping"));
 }

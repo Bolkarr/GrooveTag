@@ -1,6 +1,6 @@
 # GrooveTag roadmap
 
-**Current public build — [2.3.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.3.0-rc.1)**
+**Current public build — [2.8.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.0-rc.1)**
 
 [Release history](CHANGELOG.md) · [Test checklist](TODO.md) · [Guide](GUIDE.md)
 
@@ -16,6 +16,11 @@
 | 2.1 | Combined catalog search, cached results, field sources, album folder review, larger covers and Help restart | Back covers export separately. Test more live catalogs and complex editions. |
 | 2.2 | Saved export queues, pause and resume, worker suggestions, estimates, track gain, artwork limits, LRC and checked CUE splits | Single-image FLAC and continuous INDEX 01 only. Save plans explicitly. |
 | 2.3 | Parallel archive checks, spectral advisories, fingerprint alignment, spelling previews, coverage statistics and online CD checks | Zero-offset stereo FLAC discs only. Validate additional pressings and drive offsets. |
+| 2.4 | Adaptive archive workers and AVX2 comparison | Check storage manually on mixed mounts. |
+| 2.5 | Vulkan spectral batches with visible CPU fallback | Test dedicated and integrated GPUs. |
+| 2.6 | Sampled spectrograms and high-rate advisories | First channel only. |
+| 2.7 | Longer audio alignment and comparison guidance | Review matches manually. |
+| 2.8 | Artwork candidate ranking and peak warnings | Minimalist covers and loud masters can trigger warnings. |
 
 ## Next decision — stable readiness
 
@@ -32,8 +37,8 @@ These are development priorities. Each release needs regression tests before pub
 
 | Version | Scope | Acceptance checks |
 |---|---|---|
-| 2.4 — Desktop workflow | Toolbar and shortcut customization, remembered geometry, spreadsheet editing and paste, drag-and-drop organization, context menus, waveform seeking, task manager, progress estimates and themes | Verify filtered paste, keyboard navigation, high DPI and window placement. |
-| 2.5 — Automation | Saved conditional action sequences, scheduled verification, CLI batch dry runs, reviewed download-folder organization, settings and metadata migration | Compare dry runs to previews. Require review before changing incoming files. |
+| Future — Desktop workflow | Toolbar and shortcut customization, remembered geometry, spreadsheet editing and paste, drag-and-drop organization, context menus, waveform seeking, task manager, progress estimates and themes | Verify filtered paste, keyboard navigation, high DPI and window placement. |
+| Future — Automation | Saved conditional action sequences, scheduled verification, CLI batch dry runs, reviewed download-folder organization, settings and metadata migration | Compare dry runs to previews. Require review before changing incoming files. |
 
 ## Proposed follow-up
 
