@@ -231,6 +231,47 @@ pub(crate) fn related(a: &[u32], b: &[u32]) -> bool {
             || (offset > 0 && aligned(a, &b[offset.min(b.len())..]))
     })
 }
+fn automatic_workers(path: &Path) -> usize {
+    let ram = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let mb = ram
+        .lines()
+        .find(|l| l.starts_with("MemAvailable:"))
+        .and_then(|l| l.split_whitespace().nth(1)?.parse::<usize>().ok())
+        .unwrap_or(1024 * 1024)
+        / 1024;
+    let fast = path.metadata().ok().is_some_and(|m| {
+        let d = m.dev();
+        let key = format!(
+            "/sys/dev/block/{}:{}",
+            rustix::fs::major(d),
+            rustix::fs::minor(d)
+        );
+        ["/queue/rotational", "/../queue/rotational"]
+            .iter()
+            .any(|suffix| {
+                std::fs::read_to_string(format!("{key}{suffix}")).is_ok_and(|s| s.trim() == "0")
+            })
+    });
+    convert::cpu_count()
+        .min(if fast { 4 } else { 2 })
+        .min(mb / 512)
+        .max(1)
+}
+fn backend() -> &'static str {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        return "AVX2";
+    }
+    "portable"
+}
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+fn distance(a: &[u32], b: &[u32]) -> usize {
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| (x ^ y).count_ones() as usize)
+        .sum()
+}
 fn aligned(a: &[u32], b: &[u32]) -> bool {
     let n = a.len().min(b.len());
     if n < 64 {
@@ -240,6 +281,11 @@ fn aligned(a: &[u32], b: &[u32]) -> bool {
     let varied = |v: &[u32]| v[..n].windows(2).filter(|p| p[0] != p[1]).take(24).count() >= 24;
     if !varied(a) || !varied(b) {
         return false;
+    }
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        // SAFETY: checked CPU support immediately above.
+        return unsafe { distance(a, b) } <= n * 3;
     }
     let mut difference = 0;
     for (x, y) in a.iter().zip(b) {
@@ -502,7 +548,7 @@ impl Panel {
         }
         self.open = true;
         if self.workers == 0 {
-            self.workers = convert::cpu_count().min(2);
+            self.workers = automatic_workers(root);
         }
     }
     fn start(&mut self, compare: bool) {
@@ -663,7 +709,14 @@ impl App {
                     );
                 });
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("Workers");
+                    ui.label(format!(
+                        "{} CPUs • {} • Workers",
+                        convert::cpu_count(),
+                        backend()
+                    ));
+                    if ui.button("Auto").clicked() {
+                        panel.workers = automatic_workers(&panel.root);
+                    }
                     ui.add(
                         DragValue::new(&mut panel.workers).range(1..=convert::cpu_count().min(4)),
                     );
