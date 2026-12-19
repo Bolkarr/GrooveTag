@@ -2,6 +2,16 @@
 
 Checked items are available in a public prerelease. Open items are proposed work. See [release history](CHANGELOG.md) and [milestone goals](ROADMAP.md).
 
+## Maintainability follow-up
+
+See the [architecture review](ARCHITECTURE.md) for acceptance checks.
+
+- [ ] Preserve online review choices after rejected saves and require revalidation.
+- [ ] Separate worker count, retention and completion handling with lifecycle tests.
+- [ ] Move sequential editor verification off the UI thread while preserving navigation.
+- [ ] Extract shared artwork processing and name ReplayGain fields.
+- [ ] Protect settings compatibility with fixtures and test cancellation per task.
+
 ## Available through 2.8 RC 1
 
 - [x] Browse recursive folders, select branches, filter files and resize columns.

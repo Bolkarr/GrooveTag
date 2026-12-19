@@ -33,6 +33,8 @@ Protecting the collection comes first. Proposed release checks, in priority orde
 3. **Test installation and rollback.** Check upgrades from 1.4, custom executable names, Restart now, crashes, clean exits and the second launch. Verify released checksums on clean Linux installations.
 4. **Repeat regression checks on main.** Compare future tagged builds with the previous release and retain recovery, folder tree, cover-only and updater tests.
 
+The [maintainability review](ARCHITECTURE.md) prioritizes keeping online reviews intact on failed preflight, isolating save and recovery decisions, then moving single-track verification off the UI thread.
+
 ## Planned releases
 
 These are development priorities. Each release needs regression tests before publication. Preserve the single main branch, reviewable changes, original audio and existing keyboard workflows.

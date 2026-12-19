@@ -27,6 +27,8 @@ The last test needs a Vulkan ICD and accepts software Vulkan. The desktop scanne
 
 The live updater test returns early without GROOVETAG_OLD_TEST_IMAGE. Set it to a disposable older AppImage and check the installed version printed by the test before counting an upgrade as verified.
 
+Read the [architecture review](ARCHITECTURE.md) before changing save, recovery or settings behavior.
+
 ## Source map
 
 - Spectral sampling and fallback — `src/protection/spectrum.rs`, `src/protection/gpu.rs` and `src/protection/fft.wgsl`.
