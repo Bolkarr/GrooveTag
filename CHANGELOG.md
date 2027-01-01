@@ -2,6 +2,13 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [2.8.4-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.4-rc.1) — Places and favorites
+
+- Places now spans the folder pane and shows Home, Downloads and starred folders. Drag the divider to resize Places. Each pane shows scrollbars only when its content overflows.
+- Favorites save immediately to favorites.json in the GrooveTag configuration folder. The first launch imports existing favorites from browser.json, even when other preferences are incompatible.
+- Tools, folder art and file art stay visible. Removed the View menu, F8 toggle and artwork hide controls.
+- Standardized button text and height throughout the application, including Reset edits and the folder controls.
+
 ## [2.8.3-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.3-rc.1) — Editing and parallel processing
 
 - Tag and cover batches default to eight parallel files. Choose 1–16 under Options → Parallel tag writes. Renames stay sequential. Backup, audio verification and recovery checks remain enabled.

@@ -1,6 +1,13 @@
-## GrooveTag 2.8.3 release candidate
+## GrooveTag 2.8.4 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
+
+## Places and favorites
+
+- Places now spans the folder pane and shows Home, Downloads and starred folders. Drag the divider to resize Places. Each pane shows scrollbars only when its content overflows.
+- Favorites save immediately to favorites.json in the GrooveTag configuration folder. The first launch imports existing favorites from browser.json, even when other preferences are incompatible.
+- Tools, folder art and file art stay visible. Removed the View menu, F8 toggle and artwork hide controls.
+- Standardized button text and height throughout the application, including Reset edits and the folder controls.
 
 ## Editing and file operations
 
@@ -45,7 +52,6 @@ Ctrl+F4 — Edit multiple tracks.
 Shift+F4 — Read tags from filenames and folders.
 F5 or double-click — Edit the focused track.
 Ctrl+F5 — Open all supported fields for checked tracks.
-F8 — Hide or show the tool panel.
 F9 — Search online releases.
 F10 — Identify checked tracks by fingerprint.
 Ctrl-click toggles a row. Shift-click selects a range. Shift-click a column heading to extend the sort.
@@ -131,7 +137,7 @@ Open the same library root and choose **Interrupted save • Review backups**. S
 
 From 2.0, the updater requires GitHub’s asset digest and a Sigstore bundle for the exact tag. The first update downloads a pinned Cosign executable into the private cache. If verification fails the existing application stays installed. To verify a manual download with Cosign, download the adjacent signature bundle and run
 
-    cosign verify-blob --bundle GrooveTag-2.8.3-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.8.3-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.8.3-rc.1-x86_64.AppImage
+    cosign verify-blob --bundle GrooveTag-2.8.4-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.8.4-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.8.4-rc.1-x86_64.AppImage
 
 
 Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.

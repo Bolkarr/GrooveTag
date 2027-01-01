@@ -1,6 +1,6 @@
 # GrooveTag roadmap
 
-**Current public build — [2.8.3-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.3-rc.1)**
+**Current public build — [2.8.4-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.4-rc.1)**
 
 [Release history](CHANGELOG.md) · [Test checklist](TODO.md) · [Guide](GUIDE.md)
 
@@ -24,6 +24,7 @@ The 2.8 RC 1 download includes all five milestones since 2.3. The [changelog](CH
 | 2.7 | Longer audio alignment and comparison guidance | Review matches manually. |
 | 2.8 | Artwork candidate ranking and peak warnings | Minimalist covers and loud masters can trigger warnings. |
 | 2.8.1 | System folder tree, direct parent browsing and recursive album loading | Only mounted filesystems are available. |
+| 2.8.4 | Resizable Places, immediate favorite saves and consistent buttons | Migration requires saved paths in the same Linux configuration directory |
 | 2.8.3 | Adjustable parallel writes, simplified tag and cover editing, resizable conversion preview | Renames stay sequential |
 | 2.8.2 | Verify changed backup stamps, retry MusicBrainz outages and navigate album tracks by keyboard | Test additional mounted filesystems. |
 

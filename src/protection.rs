@@ -944,7 +944,7 @@ impl App {
                                 )
                                 .on_hover_text(&row.detail);
                                 if let Some(other) = &row.other {
-                                    if ui.small_button("Compare").clicked() {
+                                    if ui.button("Compare").clicked() {
                                         panel.pair = Some((row.path.clone(), other.clone()));
                                     }
                                 }

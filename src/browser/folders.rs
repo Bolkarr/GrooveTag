@@ -158,7 +158,7 @@ impl Folders {
                     ui.set_height(height);
                     ui.add_space(*depth as f32 * 12.);
                     if ui
-                        .small_button(if open { "−" } else { "+" })
+                        .button(if open { "−" } else { "+" })
                         .on_hover_text("Browse without scanning music")
                         .clicked()
                     {

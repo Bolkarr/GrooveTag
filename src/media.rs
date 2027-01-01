@@ -185,10 +185,7 @@ impl Player {
     }
     pub fn preview(&mut self, ui: &mut Ui, path: &Path) {
         let playing = self.child.is_some() && self.queue.get(self.index).is_some_and(|p| p == path);
-        if ui
-            .small_button(if playing { "Stop" } else { "Play" })
-            .clicked()
-        {
+        if ui.button(if playing { "Stop" } else { "Play" }).clicked() {
             if playing {
                 self.stop()
             } else {

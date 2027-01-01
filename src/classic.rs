@@ -517,7 +517,7 @@ pub fn folder_icon(ui: &mut Ui) {
     );
 }
 fn tool(ui: &mut Ui, icon: usize, tip: &str) -> bool {
-    let (r, res) = ui.allocate_exact_size(vec2(23., 21.), Sense::click());
+    let (r, res) = ui.allocate_exact_size(vec2(23., ui.spacing().interact_size.y), Sense::click());
     let p = ui.painter();
     if res.hovered() {
         p.rect_filled(r, 2., ui.visuals().selection.bg_fill);
@@ -663,7 +663,6 @@ impl App {
                     }
                     if tool(ui, 7, "Online album lookup (F9)") {
                         self.open_web();
-                        self.browser.prefs.collapsed = false
                     }
                     ui.separator();
                     for (k, tip) in [(8, "Move focused file up"), (9, "Move focused file down")] {
@@ -696,15 +695,11 @@ impl App {
                         if ui.button("Auto number…").clicked() {
                             self.tab = 1;
                             self.number = true;
-                            self.browser.prefs.collapsed = false;
                             ui.close_menu()
                         }
                     });
-                    if ui.small_button("Reset edits").clicked() {
+                    if ui.button("Reset edits").clicked() {
                         self.reset()
-                    }
-                    if self.browser.prefs.collapsed && ui.button("Preview").clicked() {
-                        self.review()
                     }
                 })
             });

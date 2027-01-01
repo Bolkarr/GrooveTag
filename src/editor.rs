@@ -29,7 +29,6 @@ impl App {
         let bytes = fs::read(p)?;
         self.texture = Some(texture(ctx, &bytes)?);
         self.cover = Some(bytes);
-        self.browser.prefs.hide_file = false;
         Ok(())
     }
     fn art_panel(&mut self, ui: &mut Ui) {
@@ -61,7 +60,6 @@ impl App {
                 if let Some(bytes) = &self.browser.folder_bytes {
                     self.cover = Some(bytes.clone());
                     self.texture = self.browser.folder_tex.clone();
-                    self.browser.prefs.hide_file = false;
                 } else {
                     self.editor.error = "No folder cover found".into()
                 }

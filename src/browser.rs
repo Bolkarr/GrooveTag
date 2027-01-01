@@ -56,11 +56,9 @@ pub struct Prefs {
     pub favorites: Vec<PathBuf>,
     pub light: bool,
     pub compact: bool,
-    pub collapsed: bool,
-    pub hide_folder: bool,
-    pub hide_file: bool,
     pub hidden: bool,
     pub sidebar: f32,
+    pub places_height: f32,
     pub size: Option<[f32; 2]>,
     pub pos: Option<[f32; 2]>,
     columns: Vec<usize>,
@@ -90,11 +88,9 @@ impl Default for Prefs {
             favorites: vec![],
             light: true,
             compact: true,
-            collapsed: false,
-            hide_folder: false,
-            hide_file: false,
             hidden: false,
-            sidebar: 246.,
+            sidebar: 380.,
+            places_height: 132.,
             size: None,
             pos: None,
             columns: (0..16).collect(),
@@ -108,6 +104,28 @@ pub fn home() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| "/".into())
 }
+fn downloads_dir(home: &Path) -> PathBuf {
+    let config = Prefs::path();
+    let dirs = config
+        .parent()
+        .and_then(Path::parent)
+        .unwrap()
+        .join("user-dirs.dirs");
+    if let Ok(text) = fs::read_to_string(dirs) {
+        for line in text.lines() {
+            if let Some(value) = line.trim().strip_prefix("XDG_DOWNLOAD_DIR=") {
+                let value = value.trim_matches('"');
+                if let Some(relative) = value.strip_prefix("$HOME/") {
+                    return home.join(relative);
+                }
+                if Path::new(value).is_absolute() {
+                    return value.into();
+                }
+            }
+        }
+    }
+    home.join("Downloads")
+}
 impl Prefs {
     pub(crate) fn path() -> PathBuf {
         std::env::var_os("XDG_CONFIG_HOME")
@@ -117,10 +135,36 @@ impl Prefs {
             .join("groovetag/browser.json")
     }
     pub fn read() -> Self {
-        let mut p: Self = fs::read(Self::path())
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        Self::read_at(&Self::path())
+    }
+    fn read_at(path: &Path) -> Self {
+        let raw = fs::read(path).unwrap_or_default();
+        let mut p: Self = serde_json::from_slice(&raw).unwrap_or_else(|_| {
+            #[derive(serde::Deserialize, Default)]
+            struct Legacy {
+                favorites: Vec<PathBuf>,
+            }
+            Self {
+                favorites: serde_json::from_slice::<Legacy>(&raw)
+                    .unwrap_or_default()
+                    .favorites,
+                ..Self::default()
+            }
+        });
+        let favorites = path.with_file_name("favorites.json");
+        match fs::read(&favorites) {
+            Ok(data) => {
+                if let Ok(paths) = serde_json::from_slice(&data) {
+                    p.favorites = paths;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !p.favorites.is_empty() => {
+                if let Err(e) = Self::persist(&favorites, &p.favorites) {
+                    eprintln!("Cannot migrate favorites: {e}");
+                }
+            }
+            _ => {}
+        }
         let mut keys = p.columns.clone();
         keys.sort();
         if keys != (0..16).collect::<Vec<_>>() {
@@ -133,14 +177,16 @@ impl Prefs {
         p
     }
     pub fn save(&self) -> Result<()> {
+        Self::persist(&Self::path(), self)
+    }
+    fn persist(path: &Path, value: &impl serde::Serialize) -> Result<()> {
         use std::io::Write;
-        let path = Self::path();
         let dir = path.parent().unwrap();
         fs::create_dir_all(dir)?;
         let mut file = tempfile::NamedTempFile::new_in(dir)?;
-        file.write_all(&serde_json::to_vec_pretty(self)?)?;
+        file.write_all(&serde_json::to_vec_pretty(value)?)?;
         file.as_file().sync_all()?;
-        file.persist(&path)?;
+        file.persist(path)?;
         fs::File::open(dir)?.sync_all()?;
         Ok(())
     }
@@ -713,10 +759,15 @@ impl App {
                 .clicked()
                 && !self.root.as_os_str().is_empty()
             {
+                let mut paths = b.prefs.favorites.clone();
                 if fav {
-                    b.prefs.favorites.retain(|p| p != &self.root)
+                    paths.retain(|p| p != &self.root);
                 } else {
-                    b.prefs.favorites.push(self.root.clone())
+                    paths.push(self.root.clone());
+                }
+                match Prefs::persist(&Prefs::path().with_file_name("favorites.json"), &paths) {
+                    Ok(()) => b.prefs.favorites = paths,
+                    Err(e) => self.status = format!("Cannot save favorites • {e}"),
                 }
             }
             ui.menu_button("Recent", |ui| {
@@ -732,20 +783,20 @@ impl App {
                 b.new_name.clear()
             }
             if ui
-                .small_button("Root /")
+                .button("Root /")
                 .on_hover_text("Show the system tree without changing the file list")
                 .clicked()
             {
                 b.folders.top();
             }
             if ui
-                .small_button("Current")
+                .button("Current")
                 .on_hover_text("Reveal the open folder in the tree")
                 .clicked()
             {
                 b.folders.locate(&self.root);
             }
-            if ui.small_button("Refresh tree").clicked() {
+            if ui.button("Refresh tree").clicked() {
                 b.folders.refresh();
             }
         });
@@ -777,38 +828,57 @@ impl App {
             });
         }
         ui.separator();
+        ui.spacing_mut().scroll = eg::style::ScrollStyle::solid();
+        let max = (ui.available_height() - 96.).max(52.);
+        let height = b.prefs.places_height.clamp(52., max);
         ScrollArea::vertical()
-            .max_height((ui.available_height() * 0.3).min(160.))
+            .max_height(height)
+            .auto_shrink([false, false])
             .id_salt("places")
             .show(ui, |ui| {
                 ui.label(RichText::new("PLACES").small().strong());
                 let h = home();
-                for (name, p) in [
-                    ("Home", h.clone()),
-                    ("Music", h.join("Music")),
-                    ("File system", "/".into()),
-                    ("Media", "/media".into()),
-                    ("Drives", "/run/media".into()),
-                    ("Mounts", "/mnt".into()),
-                ] {
-                    if ui
-                        .selectable_label(self.root == p, name)
-                        .on_hover_text(p.display().to_string())
-                        .clicked()
-                    {
-                        go = Some(p)
-                    }
-                }
-                for p in &b.prefs.favorites {
-                    if ui
-                        .selectable_label(&self.root == p, format!("★ {}", p.display()))
-                        .clicked()
-                    {
-                        go = Some(p.clone())
-                    }
+                let downloads = downloads_dir(&h);
+                let links = [
+                    (String::from("Home"), &h),
+                    (String::from("Downloads"), &downloads),
+                ];
+                for (name, path) in links.into_iter().chain(
+                    b.prefs
+                        .favorites
+                        .iter()
+                        .map(|p| (format!("★ {}", p.display()), p)),
+                ) {
+                    let button = Button::new(name)
+                        .selected(&self.root == path)
+                        .frame(false)
+                        .truncate();
+                    ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
+                        if ui
+                            .add(button)
+                            .on_hover_text(path.display().to_string())
+                            .clicked()
+                        {
+                            go = Some(path.clone());
+                        }
+                    });
                 }
             });
-        ui.separator();
+        let (rect, handle) = ui.allocate_exact_size(vec2(ui.available_width(), 7.), Sense::drag());
+        let handle = handle.on_hover_cursor(CursorIcon::ResizeVertical);
+        if handle.dragged() {
+            b.prefs.places_height = (height + ui.input(|i| i.pointer.delta().y)).clamp(52., max);
+        }
+        ui.painter().hline(
+            rect.x_range(),
+            rect.center().y,
+            ui.visuals().widgets.noninteractive.bg_stroke,
+        );
+        ui.painter().rect_filled(
+            Rect::from_center_size(rect.center(), vec2(50., 4.)),
+            2.,
+            ui.style().interact(&handle).fg_stroke.color,
+        );
         b.folders.update(ui.ctx(), &self.root, b.prefs.hidden);
         b.folders.show(ui, &self.root, &mut go);
         if let Some(p) = go {
@@ -826,10 +896,10 @@ impl App {
                 {
                     p.hidden_cols[k] = !show
                 }
-                if ui.small_button("^").clicked() && pos > 0 {
+                if ui.button("^").clicked() && pos > 0 {
                     p.columns.swap(pos, pos - 1)
                 }
-                if ui.small_button("v").clicked() && pos < 15 {
+                if ui.button("v").clicked() && pos < 15 {
                     p.columns.swap(pos, pos + 1)
                 }
                 ui.add(
@@ -884,7 +954,7 @@ impl App {
                 ScrollArea::vertical().max_height(250.).show(ui, |ui| {
                     for (i, (field, text)) in saved.iter().enumerate() {
                         ui.horizontal(|ui| {
-                            if ui.small_button("Remove").clicked() {
+                            if ui.button("Remove").clicked() {
                                 remove = Some(i);
                             }
                             if let Some(label) = fields.get(*field) {
@@ -1352,7 +1422,6 @@ impl App {
     pub fn edit_one(&mut self, i: usize, ctx: &eg::Context) {
         self.reset();
         self.tab = 1;
-        self.browser.prefs.collapsed = false;
         self.browser.single = Some(self.songs[i].path.clone());
         self.browser.hide = false;
         for s in &mut self.songs {
@@ -1417,12 +1486,6 @@ impl App {
                         ui.close_menu()
                     }
                 }
-            });
-            let p = &mut self.browser.prefs;
-            ui.menu_button("View", |ui| {
-                ui.checkbox(&mut p.collapsed, "Hide tools    F8");
-                ui.checkbox(&mut p.hide_folder, "Hide folder art");
-                ui.checkbox(&mut p.hide_file, "Hide file art");
             });
             ui.menu_button("Playlist", |ui| {
                 if ui.button("Playback and playlists…").clicked() {
@@ -1778,5 +1841,27 @@ fn thumbnail_reuse_and_replacement() -> Result<()> {
     app.browser.thumbnails.clear();
     app.inspect(0, &ctx);
     assert!(app.browser.thumbnails.is_empty());
+    Ok(())
+}
+
+#[test]
+fn places_survive_restart_before_old_window_exits() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let settings = dir.path().join("browser.json");
+    fs::write(
+        &settings,
+        br#"{"favorites":["/mnt/old"],"columns":"legacy","hide_file":true}"#,
+    )?;
+    let old = Prefs::read_at(&settings);
+    assert_eq!(old.favorites, [PathBuf::from("/mnt/old")]);
+    let fav = dir.path().join("favorites.json");
+    Prefs::persist(&fav, &vec!["/mnt/new"])?;
+    Prefs::persist(&settings, &old)?;
+    assert_eq!(
+        Prefs::read_at(&settings).favorites,
+        [PathBuf::from("/mnt/new")]
+    );
+    Prefs::persist(&fav, &Vec::<String>::new())?;
+    assert!(Prefs::read_at(&settings).favorites.is_empty());
     Ok(())
 }

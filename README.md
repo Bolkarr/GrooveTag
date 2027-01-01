@@ -2,11 +2,18 @@
 
 A Linux music tag editor and archive manager written in Rust. Browse nested albums, edit checked fields across thousands of tracks, compare online releases, and verify audio before replacing a file.
 
-**2.8.3-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v2.8.3-rc.1). Development and release work now share one branch, `main`. Use the pinned build instructions below to reproduce this release.
+**2.8.4-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v2.8.4-rc.1). Development and release work now share one branch, `main`. Use the pinned build instructions below to reproduce this release.
 
-[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v2.8.3-rc.1/GrooveTag-2.8.3-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v2.8.3-rc.1/GrooveTag-2.8.3-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.3-rc.1)
+[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v2.8.4-rc.1/GrooveTag-2.8.4-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v2.8.4-rc.1/GrooveTag-2.8.4-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.4-rc.1)
 
 ![Nested music folders with checkboxes for batch editing](docs/GrooveTag-tree.png)
+
+## Changes in 2.8.4
+
+- Places now spans the folder pane and shows Home, Downloads and starred folders. Drag the divider to resize Places. Each pane shows scrollbars only when its content overflows.
+- Favorites save immediately to favorites.json in the GrooveTag configuration folder. The first launch imports existing favorites from browser.json, even when other preferences are incompatible.
+- Tools, folder art and file art stay visible. Removed the View menu, F8 toggle and artwork hide controls.
+- Standardized button text and height throughout the application, including Reset edits and the folder controls.
 
 ## Changes in 2.8.3
 
@@ -110,13 +117,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-2.8.3-rc.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-2.8.3-rc.1-x86_64.AppImage
-    ./GrooveTag-2.8.3-rc.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-2.8.4-rc.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-2.8.4-rc.1-x86_64.AppImage
+    ./GrooveTag-2.8.4-rc.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-2.8.3-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-2.8.4-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -124,7 +131,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v2.8.3-rc.1
+    git switch --detach v2.8.4-rc.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 

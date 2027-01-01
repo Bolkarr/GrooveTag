@@ -632,178 +632,155 @@ impl App {
             .context("Choose a new, writable filename")?;
         self.browser.folder_tex = Some(tex);
         self.browser.folder_bytes = Some(bytes);
-        self.browser.prefs.hide_folder = false;
         Ok(())
     }
     fn panels(&mut self, ui: &mut Ui) {
-        if !self.browser.prefs.collapsed {
-            ui.add_enabled_ui(!self.scanning(), |ui| {
-                ui.horizontal_top(|ui| {
-                    let w = ui.available_width()
-                        - if self.browser.prefs.hide_folder {
-                            0.
+        ui.add_enabled_ui(!self.scanning(), |ui| {
+            ui.horizontal_top(|ui| {
+                let w = ui.available_width() - 339.;
+                ui.allocate_ui_with_layout(
+                    vec2(w.min(860.), 164.),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        let w = w.min(860.);
+                        ui.set_min_width(w);
+                        ScrollArea::horizontal()
+                            .id_salt("editpanel")
+                            .max_height(190.)
+                            .show(ui, |ui| {
+                                ui.set_width(w.max(752.));
+                                self.editor(ui);
+                            });
+                    },
+                );
+                {
+                    let panel = ui.vertical(|ui| {
+                        ui.set_width(140.);
+                        ui.horizontal(|ui| {
+                            ui.colored_label(accent(ui), "Folder cover art");
+                        });
+                        if let Some(t) = &self.browser.folder_tex {
+                            if ui
+                                .add(
+                                    Image::new((
+                                        t.id(),
+                                        t.size_vec2() * (100. / t.size_vec2().max_elem()),
+                                    ))
+                                    .sense(Sense::click()),
+                                )
+                                .on_hover_text("Compare covers")
+                                .clicked()
+                            {
+                                self.compare_art = true;
+                            }
+                            ui.small(t.name());
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .button("To files…")
+                                    .on_hover_text("Embed folder art in checked tracks")
+                                    .clicked()
+                                {
+                                    self.folder_to_files();
+                                }
+                                if ui
+                                    .button("Save")
+                                    .on_hover_text(
+                                        "Create folder.jpg or folder.png without overwriting",
+                                    )
+                                    .clicked()
+                                {
+                                    let r = (|| {
+                                        let v = self
+                                            .browser
+                                            .folder_bytes
+                                            .as_ref()
+                                            .context("No cover")?;
+                                        let name = match image::guess_format(v)? {
+                                            image::ImageFormat::Png => "folder.png",
+                                            image::ImageFormat::Jpeg => "folder.jpg",
+                                            _ => anyhow::bail!("Use PNG or JPG"),
+                                        };
+                                        use std::io::Write;
+                                        fs::File::create_new(self.root.join(name))?.write_all(v)?;
+                                        self.status = format!("Created {name}");
+                                        Ok(())
+                                    })();
+                                    self.handle(r);
+                                }
+                            });
                         } else {
-                            158.
+                            ui.add_sized([136., 108.], Label::new("Drag and drop cover art here"));
                         }
-                        - if self.browser.prefs.hide_file {
-                            0.
+                    });
+                    self.browser.folder_drop = Some(panel.response.rect);
+                }
+                {
+                    ui.vertical(|ui| {
+                        ui.set_width(165.);
+                        ui.horizontal(|ui| {
+                            ui.colored_label(
+                                accent(ui),
+                                match &self.cover {
+                                    None => "File cover art",
+                                    Some(v) if v.is_empty() => "Remove cover",
+                                    _ => "Cover queued",
+                                },
+                            );
+                        });
+                        if let Some(tex) = &self.texture {
+                            if ui
+                                .add(
+                                    Image::new((
+                                        tex.id(),
+                                        tex.size_vec2() * (88. / tex.size_vec2().max_elem()),
+                                    ))
+                                    .sense(Sense::click()),
+                                )
+                                .on_hover_text("Compare covers")
+                                .clicked()
+                            {
+                                self.compare_art = true;
+                            }
+                            ui.small(tex.name());
+                            if ui.button("To folder…").clicked() {
+                                self.export_art = Some(("Cover.jpg".into(), String::new()));
+                            }
                         } else {
-                            181.
-                        };
-                    ui.allocate_ui_with_layout(
-                        vec2(w.min(860.), 164.),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            let w = w.min(860.);
-                            ui.set_min_width(w);
-                            ScrollArea::horizontal()
-                                .id_salt("editpanel")
-                                .max_height(190.)
-                                .show(ui, |ui| {
-                                    ui.set_width(w.max(752.));
-                                    self.editor(ui);
-                                });
-                        },
-                    );
-                    if !self.browser.prefs.hide_folder {
-                        let panel = ui.vertical(|ui| {
-                            ui.set_width(140.);
-                            ui.horizontal(|ui| {
-                                ui.colored_label(accent(ui), "Folder cover art");
-                                if ui.small_button("×").clicked() {
-                                    self.browser.prefs.hide_folder = true
+                            ui.add_sized([160., 50.], Label::new("Drop a JPG or PNG"));
+                        }
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 3.;
+                            if ui.button("Browse…").clicked() {
+                                self.picker = Some(picker::Picker::new(&self.root));
+                            }
+                            if ui
+                                .add_enabled(self.cover.is_some(), Button::new("Apply"))
+                                .clicked()
+                            {
+                                self.jobs = self
+                                    .songs
+                                    .iter()
+                                    .filter(|s| s.selected)
+                                    .map(|s| Job {
+                                        song: s.clone(),
+                                        dest: s.path.clone(),
+                                        tags: s.tags.clone(),
+                                        target: None,
+                                    })
+                                    .collect();
+                                if self.jobs.is_empty() {
+                                    self.status = "Check files to apply the cover".into();
                                 }
-                            });
-                            if let Some(t) = &self.browser.folder_tex {
-                                if ui
-                                    .add(
-                                        Image::new((
-                                            t.id(),
-                                            t.size_vec2() * (100. / t.size_vec2().max_elem()),
-                                        ))
-                                        .sense(Sense::click()),
-                                    )
-                                    .on_hover_text("Compare covers")
-                                    .clicked()
-                                {
-                                    self.compare_art = true;
-                                }
-                                ui.small(t.name());
-                                ui.horizontal(|ui| {
-                                    if ui
-                                        .button("To files…")
-                                        .on_hover_text("Embed folder art in checked tracks")
-                                        .clicked()
-                                    {
-                                        self.folder_to_files();
-                                    }
-                                    if ui
-                                        .button("Save")
-                                        .on_hover_text(
-                                            "Create folder.jpg or folder.png without overwriting",
-                                        )
-                                        .clicked()
-                                    {
-                                        let r = (|| {
-                                            let v = self
-                                                .browser
-                                                .folder_bytes
-                                                .as_ref()
-                                                .context("No cover")?;
-                                            let name = match image::guess_format(v)? {
-                                                image::ImageFormat::Png => "folder.png",
-                                                image::ImageFormat::Jpeg => "folder.jpg",
-                                                _ => anyhow::bail!("Use PNG or JPG"),
-                                            };
-                                            use std::io::Write;
-                                            fs::File::create_new(self.root.join(name))?
-                                                .write_all(v)?;
-                                            self.status = format!("Created {name}");
-                                            Ok(())
-                                        })();
-                                        self.handle(r);
-                                    }
-                                });
-                            } else {
-                                ui.add_sized(
-                                    [136., 108.],
-                                    Label::new("Drag and drop cover art here"),
-                                );
+                            }
+                            if ui.button("Remove").clicked() {
+                                self.cover = Some(vec![]);
+                                self.texture = None;
                             }
                         });
-                        self.browser.folder_drop = Some(panel.response.rect);
-                    }
-                    if !self.browser.prefs.hide_file {
-                        ui.vertical(|ui| {
-                            ui.set_width(165.);
-                            ui.horizontal(|ui| {
-                                ui.colored_label(
-                                    accent(ui),
-                                    match &self.cover {
-                                        None => "File cover art",
-                                        Some(v) if v.is_empty() => "Remove cover",
-                                        _ => "Cover queued",
-                                    },
-                                );
-                                if ui.small_button("×").clicked() {
-                                    self.browser.prefs.hide_file = true
-                                }
-                            });
-                            if let Some(tex) = &self.texture {
-                                if ui
-                                    .add(
-                                        Image::new((
-                                            tex.id(),
-                                            tex.size_vec2() * (88. / tex.size_vec2().max_elem()),
-                                        ))
-                                        .sense(Sense::click()),
-                                    )
-                                    .on_hover_text("Compare covers")
-                                    .clicked()
-                                {
-                                    self.compare_art = true;
-                                }
-                                ui.small(tex.name());
-                                if ui.button("To folder…").clicked() {
-                                    self.export_art = Some(("Cover.jpg".into(), String::new()));
-                                }
-                            } else {
-                                ui.add_sized([160., 50.], Label::new("Drop a JPG or PNG"));
-                            }
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 3.;
-                                if ui.button("Browse…").clicked() {
-                                    self.picker = Some(picker::Picker::new(&self.root));
-                                }
-                                if ui
-                                    .add_enabled(self.cover.is_some(), Button::new("Apply"))
-                                    .clicked()
-                                {
-                                    self.jobs = self
-                                        .songs
-                                        .iter()
-                                        .filter(|s| s.selected)
-                                        .map(|s| Job {
-                                            song: s.clone(),
-                                            dest: s.path.clone(),
-                                            tags: s.tags.clone(),
-                                            target: None,
-                                        })
-                                        .collect();
-                                    if self.jobs.is_empty() {
-                                        self.status = "Check files to apply the cover".into();
-                                    }
-                                }
-                                if ui.button("Remove").clicked() {
-                                    self.cover = Some(vec![]);
-                                    self.texture = None;
-                                }
-                            });
-                        });
-                    }
-                });
+                    });
+                }
             });
-        }
+        });
     }
     fn tools(&mut self, ui: &mut Ui) {
         self.menu(ui);
@@ -824,7 +801,6 @@ impl App {
                     } else {
                         self.tab = n;
                     }
-                    self.browser.prefs.collapsed = false;
                 }
             }
         });
@@ -897,7 +873,6 @@ impl eframe::App for App {
         if !modal && !busy && !self.scanning() && ctx.input(|i| i.key_pressed(Key::F5)) {
             if ctx.input(|i| i.modifiers.ctrl) {
                 self.tab = 1;
-                self.browser.prefs.collapsed = false;
                 self.extra = self.songs.iter().any(|s| s.selected);
             } else if let Some(i) = self
                 .songs
@@ -915,11 +890,7 @@ impl eframe::App for App {
         }
         if !modal && !busy {
             ctx.input(|i| {
-                if i.key_pressed(Key::F8) {
-                    self.browser.prefs.collapsed ^= true
-                }
                 if i.key_pressed(Key::F4) {
-                    self.browser.prefs.collapsed = false;
                     self.tab = if i.modifiers.ctrl {
                         1
                     } else if i.modifiers.shift {
@@ -955,8 +926,6 @@ impl eframe::App for App {
                     } else {
                         self.texture = Some(t);
                         self.cover = Some(v);
-                        self.browser.prefs.hide_file = false;
-                        self.browser.prefs.collapsed = false;
                         self.status = "Cover queued for checked files".into();
                     }
                     Ok(())
@@ -980,8 +949,8 @@ impl eframe::App for App {
             });
         });
         let sidebar = SidePanel::left("folders")
-            .default_width(self.browser.prefs.sidebar.max(355.))
-            .width_range(355.0..=460.0)
+            .default_width(self.browser.prefs.sidebar.max(380.))
+            .width_range(380.0..=460.0)
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!modal && !busy, |ui| {
                     ui.strong("Folders");
@@ -1205,7 +1174,7 @@ fn main() -> eframe::Result {
             style.visuals.selection.bg_fill = Color32::from_rgb(23, 98, 97);
             style.spacing.button_padding = vec2(7., 3.);
             style.spacing.item_spacing = vec2(5., 3.);
-            style.spacing.interact_size.y = 20.;
+            style.spacing.interact_size.y = 21.;
             style.spacing.window_margin = Margin::same(4);
             style
                 .text_styles
