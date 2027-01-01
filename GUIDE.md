@@ -1,6 +1,14 @@
-## GrooveTag 2.8.1 release candidate
+## GrooveTag 2.8.2 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
+
+## Track comparison and verification
+
+In F9, load the album tracks and click a track title. Up and Down select the previous or next track for comparison without changing the order. The arrow buttons beside a track still move it. While typing, click a track again to resume keyboard comparison.
+
+MusicBrainz may temporarily return HTTP 503. GrooveTag retries transient responses up to four times with increasing delays. If retries fail, wait a minute or use another provider.
+
+When a backup stamp changes during an edit, GrooveTag checks the original SHA-256 against a stable reread before installing the staged file. If the backup contents differ or the file keeps changing, check the original and recovery report and pause synchronization before retrying. Leave recovery copies in place until verified.
 
 ## First album
 
@@ -115,7 +123,7 @@ Open the same library root and choose **Interrupted save • Review backups**. S
 
 From 2.0, the updater requires GitHub’s asset digest and a Sigstore bundle for the exact tag. The first update downloads a pinned Cosign executable into the private cache. If verification fails the existing application stays installed. To verify a manual download with Cosign, download the adjacent signature bundle and run
 
-    cosign verify-blob --bundle GrooveTag-2.8.1-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.8.1-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.8.1-rc.1-x86_64.AppImage
+    cosign verify-blob --bundle GrooveTag-2.8.2-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.8.2-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.8.2-rc.1-x86_64.AppImage
 
 
 Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.

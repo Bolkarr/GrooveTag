@@ -2,6 +2,14 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [2.8.2-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.2-rc.1) — Backup verification and online track comparison
+
+- Tag saves now recheck a backup if the filesystem reports a changed file stamp during verification. GrooveTag accepts the new stamp only after a stable reread matches the original SHA-256. Changed bytes, linked backups and unstable files still stop the save.
+- MusicBrainz requests retry transient errors up to four times with increasing delays. Persistent HTTP 503 errors now explain what happened and suggest alternatives.
+- In F9, click an album track and use Up or Down to compare adjacent songs. The selection scrolls into view. The on-screen arrow buttons still reorder tracks.
+
+The backup fix was tested with a generated FLAC track and a simulated metadata change. Keep existing recovery files until you have checked the originals.
+
 ## [2.8.1-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.1-rc.1) — System folder tree
 
 The lower-left folder tree now starts at the Linux filesystem root (/). Use + and − to browse drives and folders without scanning music. Click a folder name to load it in Address and the main file list.

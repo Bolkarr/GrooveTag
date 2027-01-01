@@ -481,6 +481,27 @@ pub fn save_timing(
     pending.finish()?;
     Ok(undo)
 }
+// Some mounts finalize metadata after close. Only accept a new stamp after
+// a stable reread matching the original bytes. Source and cleanup guards stay strict.
+fn verified_backup_stamp(
+    path: &Path,
+    expected: [u64; 4],
+    original: integrity::Hash,
+) -> Result<[u64; 4]> {
+    let observed = stamp(path)?;
+    if observed == expected {
+        return Ok(expected);
+    }
+    ensure!(
+        observed[1] == expected[1] && integrity::digest(path)? == original,
+        "Backup contents changed. Original left untouched. Check storage or sync activity."
+    );
+    ensure!(
+        stamp(path)? == observed,
+        "Backup is still changing. Wait for storage or sync activity to settle and retry."
+    );
+    Ok(observed)
+}
 fn apply_inner(
     root: &Path,
     j: &Job,
@@ -651,10 +672,7 @@ fn apply_inner(
     } else {
         ensure!(original == verified, "Rename copy mismatch");
     }
-    ensure!(
-        stamp(&backup)? == backup_stamp,
-        "Backup changed during verification"
-    );
+    let backup_stamp = verified_backup_stamp(&backup, backup_stamp, original)?;
     validate(root, std::slice::from_ref(j))?;
     step(4);
     let install = || integrity::install(&stage, src, &j.dest, verified);
@@ -751,4 +769,77 @@ impl Undo {
             install()
         }
     }
+}
+
+#[test]
+fn track_edit_with_delayed_backup_metadata() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let path = root.join("15 - Test.flac");
+    ensure!(
+        std::process::Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=duration=0.3",
+                "-metadata",
+                "track=16"
+            ])
+            .arg(&path)
+            .status()?
+            .success(),
+        "fixture"
+    );
+    let before = fs::read(&path)?;
+    let song = read(&path)?;
+    let mut tags = song.tags.clone();
+    tags[5] = "15".into();
+    let job = Job {
+        song,
+        tags,
+        dest: path.clone(),
+        target: None,
+    };
+    let undo = apply_progress(root, &job, None, false, None, |step| {
+        if step == 3 {
+            let folder = fs::read_dir(root.join(".groovetag-backups"))
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap()
+                .path();
+            let copy = folder.join(path.file_name().unwrap());
+            let old = stamp(&copy).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            fs::File::open(&copy)
+                .unwrap()
+                .set_modified(std::time::UNIX_EPOCH)
+                .unwrap();
+            assert_ne!(old, stamp(&copy).unwrap());
+        }
+    })?;
+    assert_eq!(read(&path)?.tags[5], "15");
+    undo.restore()?;
+    assert_eq!(fs::read(path)?, before);
+    Ok(())
+}
+
+#[test]
+fn reject_changed_backup_bytes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("backup");
+    fs::write(&path, b"original")?;
+    let hash = integrity::digest(&path)?;
+    let old = stamp(&path)?;
+    let replacement = dir.path().join("replacement");
+    fs::write(&replacement, b"modified")?;
+    fs::rename(&replacement, &path)?;
+    assert!(verified_backup_stamp(&path, old, hash).is_err());
+    let link = dir.path().join("link");
+    std::os::unix::fs::symlink(&path, &link)?;
+    assert!(verified_backup_stamp(&link, old, hash).is_err());
+    Ok(())
 }

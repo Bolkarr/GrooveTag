@@ -507,6 +507,20 @@ impl Web {
         }
         let n = tracks.len();
         self.current = self.current.min(n - 1);
+        // Leave arrows to focused text fields, menus and the artwork dialog.
+        let moved = !self.zoom
+            && ui.is_enabled()
+            && ui.memory(|m| m.focused().is_none())
+            && ui.input_mut(|input| {
+                let up = input.count_and_consume_key(Modifiers::NONE, Key::ArrowUp);
+                let down = input.count_and_consume_key(Modifiers::NONE, Key::ArrowDown);
+                self.current = self
+                    .current
+                    .saturating_sub(up)
+                    .saturating_add(down)
+                    .min(n - 1);
+                up + down > 0
+            });
         let full = ui.available_width();
         if self.side == 0. {
             self.side = 0.39;
@@ -521,7 +535,7 @@ impl Web {
                 vec2(track_width, height),
                 Layout::top_down(Align::Min),
                 |ui| {
-                    ui.strong(format!("Album tracks ({n}) • select to compare"));
+                    ui.strong(format!("Album tracks ({n}) • ↑ ↓ to compare"));
                     let mut swap = None;
                     ScrollArea::vertical()
                         .id_salt(("tracks", index))
@@ -550,15 +564,15 @@ impl Web {
                                         t.seconds.map(time).unwrap_or_default(),
                                         t.title
                                     );
-                                    if ui
-                                        .add(
-                                            Button::new(&text)
-                                                .selected(self.current == i)
-                                                .truncate(),
-                                        )
-                                        .clicked()
-                                    {
+                                    let row = ui.add(
+                                        Button::new(&text).selected(self.current == i).truncate(),
+                                    );
+                                    if row.clicked() {
                                         self.current = i;
+                                        row.surrender_focus();
+                                    }
+                                    if moved && self.current == i {
+                                        row.scroll_to_me(None);
                                     }
                                 });
                             }
@@ -1880,4 +1894,53 @@ fn cover_only_album_batch_and_selected_fields() -> Result<()> {
     assert_eq!(tags[22], "Example Label");
     assert_eq!(tags[31], "CAT-123");
     Ok(())
+}
+
+#[test]
+fn keyboard_track_comparison() {
+    let ctx = eg::Context::default();
+    let tracks = (0..3)
+        .map(|i| Track {
+            title: format!("Song {i}"),
+            artist: String::new(),
+            disc: "1".into(),
+            number: i.to_string(),
+            seconds: None,
+        })
+        .collect();
+    let mut web = Web {
+        choice: Some(0),
+        rows: vec![Release {
+            tracks,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut press = |key, editing: bool| {
+        let mut raw = eg::RawInput::default();
+        raw.events.push(eg::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        });
+        let _ = ctx.run(raw, |ctx| {
+            CentralPanel::default().show(ctx, |ui| {
+                if editing {
+                    ui.text_edit_singleline(&mut web.artist).request_focus();
+                }
+                web.compare(ui, 320.);
+            });
+        });
+        web.current
+    };
+    assert_eq!(press(Key::ArrowUp, false), 0);
+    assert_eq!(press(Key::ArrowDown, false), 1);
+    assert_eq!(press(Key::ArrowDown, false), 2);
+    assert_eq!(press(Key::ArrowDown, false), 2);
+    assert_eq!(press(Key::ArrowUp, false), 1);
+    assert_eq!(press(Key::ArrowDown, true), 1);
+    assert_eq!(web.rows[0].tracks[1].title, "Song 1");
+    assert!(!web.fields.iter().any(|&f| f));
 }
