@@ -200,7 +200,6 @@ impl Player {
 }
 impl App {
     pub fn transport(&mut self, ui: &mut Ui) {
-        let prev = ui.button("Previous").clicked();
         let play = ui.button("Play").clicked();
         if ui
             .add_enabled(
@@ -222,19 +221,13 @@ impl App {
             self.player.stop();
             self.player.notice.clear();
         }
-        let next = ui.button("Next").clicked();
-        if prev || play || next {
+        if play {
             let paths: Vec<_> = self
                 .rows()
                 .into_iter()
                 .map(|i| self.songs[i].path.clone())
                 .collect();
-            let active = self
-                .player
-                .queue
-                .get(self.player.index)
-                .filter(|_| !play && self.player.child.is_some());
-            let focus = active.or(self.browser.focus.as_ref());
+            let focus = self.browser.focus.as_ref();
             let i = paths
                 .iter()
                 .position(|p| Some(p) == focus)
@@ -246,13 +239,7 @@ impl App {
                 })
                 .unwrap_or(0);
             self.player.queue = paths;
-            self.player.play(if prev {
-                i.saturating_sub(1)
-            } else if next {
-                i + 1
-            } else {
-                i
-            });
+            self.player.play(i);
         }
     }
     pub fn playing_status(&self, ui: &mut Ui) {

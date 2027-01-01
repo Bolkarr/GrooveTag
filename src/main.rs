@@ -9,6 +9,7 @@ mod gain;
 mod lyrics;
 mod matching;
 mod media;
+mod picker;
 mod protection;
 mod recognition;
 mod recovery;
@@ -86,6 +87,7 @@ struct App {
     texture: Option<TextureHandle>,
     cover: Option<Vec<u8>>,
     image_path: String,
+    picker: Option<picker::Picker>,
     jobs: Vec<Job>,
     writing: Option<Batch>,
     progress: Vec<(PathBuf, u8)>,
@@ -306,10 +308,15 @@ impl App {
         ensure!(self.writing.is_none(), "A write is already in progress");
         let jobs = std::mem::take(&mut self.jobs);
         validate(&self.root, &jobs)?;
-        let count = std::thread::available_parallelism()
-            .map_or(1, usize::from)
-            .min(if cleanup { 4 } else { 1 })
-            .min(jobs.len());
+        let count = if jobs.iter().all(|j| j.dest == j.song.path) {
+            self.browser
+                .prefs
+                .write_workers
+                .clamp(1, 16)
+                .min(jobs.len())
+        } else {
+            1
+        };
         preflight_workers(&self.root, &jobs, self.cover.as_deref(), count)?;
         let journal = archive::journal(&self.root, &jobs, self.cover.is_some())?;
         if matches!(self.tab, 0 | 2) {
@@ -628,7 +635,7 @@ impl App {
         self.browser.prefs.hide_folder = false;
         Ok(())
     }
-    fn panels(&mut self, ui: &mut Ui, ctx: &eg::Context) {
+    fn panels(&mut self, ui: &mut Ui) {
         if !self.browser.prefs.collapsed {
             ui.add_enabled_ui(!self.scanning(), |ui| {
                 ui.horizontal_top(|ui| {
@@ -763,39 +770,33 @@ impl App {
                             } else {
                                 ui.add_sized([160., 50.], Label::new("Drop a JPG or PNG"));
                             }
-                            ui.add(
-                                TextEdit::singleline(&mut self.image_path)
-                                    .hint_text("Local image path")
-                                    .desired_width(158.),
-                            );
                             ui.horizontal(|ui| {
-                                if ui.button("Load").clicked() {
-                                    let result = (|| {
-                                        ensure!(
-                                            fs::metadata(&self.image_path)?.len() <= 12000000,
-                                            "Image too large"
-                                        );
-                                        let v = fs::read(&self.image_path)?;
-                                        self.texture = Some(texture(ctx, &v)?);
-                                        self.cover = Some(v);
-                                        Ok(())
-                                    })();
-                                    self.handle(result);
+                                ui.spacing_mut().item_spacing.x = 3.;
+                                if ui.button("Browse…").clicked() {
+                                    self.picker = Some(picker::Picker::new(&self.root));
+                                }
+                                if ui
+                                    .add_enabled(self.cover.is_some(), Button::new("Apply"))
+                                    .clicked()
+                                {
+                                    self.jobs = self
+                                        .songs
+                                        .iter()
+                                        .filter(|s| s.selected)
+                                        .map(|s| Job {
+                                            song: s.clone(),
+                                            dest: s.path.clone(),
+                                            tags: s.tags.clone(),
+                                            target: None,
+                                        })
+                                        .collect();
+                                    if self.jobs.is_empty() {
+                                        self.status = "Check files to apply the cover".into();
+                                    }
                                 }
                                 if ui.button("Remove").clicked() {
                                     self.cover = Some(vec![]);
-                                    self.texture = None
-                                }
-                                if ui.button("Reset").clicked() {
-                                    self.cover = None;
                                     self.texture = None;
-                                    if let Some(i) = self
-                                        .songs
-                                        .iter()
-                                        .position(|s| Some(&s.path) == self.browser.focus.as_ref())
-                                    {
-                                        self.inspect(i, ctx)
-                                    }
                                 }
                             });
                         });
@@ -804,7 +805,7 @@ impl App {
             });
         }
     }
-    fn tools(&mut self, ui: &mut Ui, ctx: &eg::Context) {
+    fn tools(&mut self, ui: &mut Ui) {
         self.menu(ui);
         ui.separator();
         ui.horizontal(|ui| {
@@ -827,7 +828,7 @@ impl App {
                 }
             }
         });
-        self.panels(ui, ctx);
+        self.panels(ui);
         ui.separator();
         self.toolbar(ui);
         ui.horizontal(|ui| {
@@ -842,8 +843,8 @@ impl App {
             {
                 self.navigate(Path::new(&self.address.clone()))
             }
+            ui.menu_button("Columns", |ui| self.columns(ui));
         });
-        ui.add_enabled_ui(!self.scanning(), |ui| self.filters(ui));
     }
 }
 impl eframe::App for App {
@@ -864,7 +865,8 @@ impl eframe::App for App {
         self.updater.poll(ctx);
         self.player.poll(ctx);
         let busy = self.web.is_some() || self.compare_art;
-        let modal = self.export_art.is_some()
+        let modal = self.picker.is_some()
+            || self.export_art.is_some()
             || self.write_failure.is_some()
             || self.writing.is_some()
             || self.batch_lrc.open
@@ -974,60 +976,15 @@ impl eframe::App for App {
         });
         TopBottomPanel::top("tools").show(ctx, |ui| {
             ui.add_enabled_ui(!modal && !busy, |ui| {
-                self.tools(ui, ctx);
+                self.tools(ui);
             });
         });
         let sidebar = SidePanel::left("folders")
-            .default_width(self.browser.prefs.sidebar)
-            .width_range(170.0..=460.0)
+            .default_width(self.browser.prefs.sidebar.max(355.))
+            .width_range(355.0..=460.0)
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!modal && !busy, |ui| {
                     ui.strong("Folders");
-                    ui.menu_button("Artwork tools", |ui| {
-                        if ui.button("Load folder.jpg").clicked() {
-                            let result = (|| {
-                                let p = self.root.join("folder.jpg");
-                                ensure!(fs::metadata(&p)?.len() <= 12000000, "Image too large");
-                                let v = fs::read(p)?;
-                                self.texture = Some(texture(ctx, &v)?);
-                                self.cover = Some(v);
-                                self.status = "Cover ready for selected tracks".into();
-                                Ok(())
-                            })();
-                            self.handle(result);
-                            ui.close_menu();
-                        }
-                        if ui.button("Export cover to folder").clicked() {
-                            let result = (|| {
-                                use std::io::Write;
-                                let bytes = match &self.cover {
-                                    Some(bytes) => bytes.clone(),
-                                    None => artwork(
-                                        &self
-                                            .songs
-                                            .iter()
-                                            .find(|s| Some(&s.path) == self.browser.focus.as_ref())
-                                            .or_else(|| self.songs.iter().find(|s| s.selected))
-                                            .context("Focus or check a track first")?
-                                            .path,
-                                    )?,
-                                };
-                                let name = match image::guess_format(&bytes)? {
-                                    image::ImageFormat::Jpeg => "folder.jpg",
-                                    image::ImageFormat::Png => "folder.png",
-                                    _ => anyhow::bail!("Expected JPG or PNG"),
-                                };
-                                let path = self.root.join(name);
-                                let mut file = fs::File::create_new(&path)
-                                    .context("Cannot create cover. Check for an existing file")?;
-                                file.write_all(&bytes)?;
-                                self.status = format!("Saved {}", path.display());
-                                Ok(())
-                            })();
-                            self.handle(result);
-                            ui.close_menu();
-                        }
-                    });
                     self.tree(ui);
                 });
             });
@@ -1038,6 +995,7 @@ impl eframe::App for App {
                 ui.add_enabled_ui(!modal && !busy && !self.scanning(), |ui| self.table(ui));
             });
         self.dialogs(ctx);
+        self.cover_picker(ctx);
         if let Some((mut name, mut error)) = self.export_art.take() {
             dialog(ctx, "export-art", "Copy file art to folder".into(), |ui| {
                 ui.set_width(320.);
@@ -1229,7 +1187,7 @@ fn main() -> eframe::Result {
     let mut prefs = Prefs::read();
     let mut viewport = ViewportBuilder::default()
         .with_inner_size(prefs.size.unwrap_or([1340., 790.]))
-        .with_min_inner_size([1000., 610.]);
+        .with_min_inner_size([1160., 690.]);
     if let Some(pos) = prefs.pos {
         viewport = viewport.with_position(pos)
     }
@@ -1317,7 +1275,7 @@ fn dialog(ctx: &eg::Context, name: &str, title: String, contents: impl FnOnce(&m
                     "identify" => (ctx.screen_rect().width() - 90.).min(1030.),
                     "protect" => (ctx.screen_rect().width() - 90.).min(1040.),
                     "albums" => (ctx.screen_rect().width() - 70.).min(1020.),
-                    "convert" => 760.,
+
                     "guide" => 720.,
                     "media" => 770.,
                     "archive" => 730.,

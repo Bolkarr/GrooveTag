@@ -1,6 +1,14 @@
-## GrooveTag 2.8.2 release candidate
+## GrooveTag 2.8.3 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
+
+## Editing and file operations
+
+- Tag and cover batches default to eight parallel files. Choose 1–16 under Options → Parallel tag writes. Renames stay sequential. Backup, audio verification and recovery checks remain enabled.
+- The Tag Editor opens with populated shared values checked. Mixed and empty fields stay unchecked. Close discards pending edits. Save and Previous and Save and Next remain available for individual tracks.
+- Browse previews a local JPEG or PNG. Apply reviews the cover change for checked tracks. Columns sits beside Open, folder controls share a row, and Find contains search and watch controls.
+- Resize the conversion window to see more destinations. Convert and Cancel share a row. Conversion and ReplayGain start with up to eight workers, limited by available CPUs.
+- Online batch completion places Close in the lower right.
 
 ## Track comparison and verification
 
@@ -67,7 +75,7 @@ Choose **High resolution** before downloading a front cover. GrooveTag tries ori
 
 Scroll below the tags to compare both images, dimensions and sizes. On the main window choose **To files** under the folder cover to review embedding in checked tracks. **To folder** under file art defaults to Cover.jpg. Use a new JPG or PNG name to avoid overwriting an image.
 
-F9 and To files use up to four workers based on CPU availability. Stop prevents new jobs and allows active jobs to finish. Stopping retains recovery files even when the final worker finishes. Before cleanup, GrooveTag checks the journal, backups and installed files for changes. By default a fully verified, uninterrupted batch removes its own temporary originals and journal, so Undo cannot restore that batch. Other recovery data stays in place. After refresh the checked tracks and focused image reflect the saved files.
+Tag and cover batches default to eight workers. Set Options → Parallel tag writes from 1 to 16. Rename jobs run sequentially. Stop prevents new jobs and allows active jobs to finish. Stopping retains recovery files even when the final worker finishes. Before cleanup, GrooveTag checks the journal, backups and installed files for changes. By default a fully verified, uninterrupted batch removes its own temporary originals and journal, so Undo cannot restore that batch. Other recovery data stays in place. After refresh the checked tracks and focused image reflect the saved files.
 
 For lyrics, open F5 and choose Lyrics. Check artist and title before searching. Export timed lyrics to an LRC file for karaoke. Sidecar exports are separate from tag undo.
 
@@ -123,7 +131,7 @@ Open the same library root and choose **Interrupted save • Review backups**. S
 
 From 2.0, the updater requires GitHub’s asset digest and a Sigstore bundle for the exact tag. The first update downloads a pinned Cosign executable into the private cache. If verification fails the existing application stays installed. To verify a manual download with Cosign, download the adjacent signature bundle and run
 
-    cosign verify-blob --bundle GrooveTag-2.8.2-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.8.2-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.8.2-rc.1-x86_64.AppImage
+    cosign verify-blob --bundle GrooveTag-2.8.3-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.8.3-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.8.3-rc.1-x86_64.AppImage
 
 
 Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.
@@ -177,9 +185,9 @@ For Discogs, select Discogs and enter a personal token using Get token. Search b
 
 ## Playback and batch scope
 
-The main toolbar plays the focused track with FFplay. Previous and Next follow the visible list order captured when playback starts. Play starts from the current focus. Pause toggles to Resume. Stop ends the queue.
+The main toolbar plays the focused track with FFplay. Play starts from the current focus. Pause toggles to Resume. Stop ends the queue.
 
-Use Convert or ReplayGain and choose Checked files, Focused file or Open folder. Open folder includes filtered tracks and loaded subfolders. Check the count. Parallel files and Parallel tracks set simultaneous jobs, from one to the CPUs available to GrooveTag. The initial limit is four or fewer. FFmpeg can use additional helper threads. Try one worker on slow network storage. Album loudness uses one ordered measurement. Manual tag writes remain sequential.
+Use Convert or ReplayGain and choose Checked files, Focused file or Open folder. Open folder includes filtered tracks and loaded subfolders. Check the count. Parallel files and Parallel tracks set simultaneous jobs, from one to the CPUs available to GrooveTag. The initial limit is eight or fewer. FFmpeg can use additional helper threads. Try one worker on slow network storage. Album loudness uses one ordered measurement.
 
 ## Portable exports and ReplayGain
 
@@ -243,7 +251,7 @@ In Album audit and artwork select a source, enter pixels to trim from each edge 
 
 In F5 → Lyrics, open a matching LRC file or edit timing from a search result. For a single MP3, choose Embed / replace GrooveTag SYLT only and confirm Write timed lyrics now. This saves timing separately from staged edits. Plain lyrics are preserved. Open GrooveTag SYLT reads the embedded timing. ID3v2.3 and v2.4 use milliseconds. Existing third-party or multiple SYLT frames block replacement. Use LRC for other formats. Keep a backup before editing.
 
-Choose a field and enter filter text, then use Saved searches → Save current filter. Restoring a search clears hidden-row and audit filters. Previously checked tracks remain checked. Settings persist on normal exit.
+Open Find, choose a field and enter filter text, then use Saved searches → Save current filter. Restoring a search clears hidden-row and audit filters. Previously checked tracks remain checked. Settings persist on normal exit.
 
 Watch checks the open tree every 30 seconds while the main window is idle. Review new, changed and missing paths before deciding to reload. Reload discards staged edits and selection. Monitoring stops when you change folders or exit. It never writes music or downloads tags. Changes are detected from filesystem metadata, so use archive verification for content checks.
 

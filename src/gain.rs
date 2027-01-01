@@ -168,7 +168,7 @@ impl App {
     pub fn open_gain(&mut self) {
         self.gain.scope = Scope::for_app(self);
         if self.gain.workers == 0 {
-            self.gain.workers = convert::cpu_count().min(4);
+            self.gain.workers = convert::cpu_count().min(8);
         }
         self.gain.open = true;
     }

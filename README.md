@@ -2,11 +2,19 @@
 
 A Linux music tag editor and archive manager written in Rust. Browse nested albums, edit checked fields across thousands of tracks, compare online releases, and verify audio before replacing a file.
 
-**2.8.2-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v2.8.2-rc.1). Development and release work now share one branch, `main`. Use the pinned build instructions below to reproduce this release.
+**2.8.3-rc.1 is a prerelease.** These guides cover the [tagged release source](https://github.com/Bolkarr/GrooveTag/tree/v2.8.3-rc.1). Development and release work now share one branch, `main`. Use the pinned build instructions below to reproduce this release.
 
-[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v2.8.2-rc.1/GrooveTag-2.8.2-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v2.8.2-rc.1/GrooveTag-2.8.2-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.2-rc.1)
+[Download AppImage](https://github.com/Bolkarr/GrooveTag/releases/download/v2.8.3-rc.1/GrooveTag-2.8.3-rc.1-x86_64.AppImage) · [SHA-256](https://github.com/Bolkarr/GrooveTag/releases/download/v2.8.3-rc.1/GrooveTag-2.8.3-rc.1-x86_64.AppImage.sha256) · [DEB, RPM and release notes](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.3-rc.1)
 
 ![Nested music folders with checkboxes for batch editing](docs/GrooveTag-tree.png)
+
+## Changes in 2.8.3
+
+- Tag and cover batches default to eight parallel files. Choose 1–16 under Options → Parallel tag writes. Renames stay sequential. Backup, audio verification and recovery checks remain enabled.
+- The Tag Editor opens with populated shared values checked. Mixed and empty fields stay unchecked. Close discards pending edits. Save and Previous and Save and Next remain available for individual tracks.
+- Browse previews a local JPEG or PNG. Apply reviews the cover change for checked tracks. Columns sits beside Open, folder controls share a row, and Find contains search and watch controls.
+- Resize the conversion window to see more destinations. Convert and Cancel share a row. Conversion and ReplayGain start with up to eight workers, limited by available CPUs.
+- Online batch completion places Close in the lower right.
 
 ## Fixes in 2.8.2
 
@@ -102,13 +110,13 @@ This early release writes to your music files. Start with copies and review the 
 
 Download the x86-64 AppImage and its matching SHA-256 file from [GitHub Releases](https://github.com/Bolkarr/GrooveTag/releases). Open a terminal in the download folder and run
 
-    sha256sum -c GrooveTag-2.8.2-rc.1-x86_64.AppImage.sha256
-    chmod +x GrooveTag-2.8.2-rc.1-x86_64.AppImage
-    ./GrooveTag-2.8.2-rc.1-x86_64.AppImage "$HOME/Music"
+    sha256sum -c GrooveTag-2.8.3-rc.1-x86_64.AppImage.sha256
+    chmod +x GrooveTag-2.8.3-rc.1-x86_64.AppImage
+    ./GrooveTag-2.8.3-rc.1-x86_64.AppImage "$HOME/Music"
 
 On systems without FUSE use
 
-    ./GrooveTag-2.8.2-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
+    ./GrooveTag-2.8.3-rc.1-x86_64.AppImage --appimage-extract-and-run "$HOME/Music"
 
 The release targets x86-64 Linux with glibc 2.31 or newer, libgcc, a desktop session with OpenGL, and system X11 or Wayland libraries. Install curl for online lookups. No Rust or Python installation is required to run the AppImage. The development builds under Actions use the runner's system libraries and may have different requirements.
 
@@ -116,7 +124,7 @@ To build from source, use current stable Rust and Cargo, a C linker, and standar
 
     git clone https://github.com/Bolkarr/GrooveTag.git
     cd GrooveTag
-    git switch --detach v2.8.2-rc.1
+    git switch --detach v2.8.3-rc.1
     cargo build --release --locked
     ./target/release/groovetag "$HOME/Music"
 

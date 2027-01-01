@@ -293,6 +293,25 @@ fn checked_fields_and_masks() -> Result<()> {
     app.revert()?;
     wait_scan(&mut app);
     assert_eq!(app.songs[0].tags[4], "Jazz");
+    app.reset();
+    app.extra = true;
+    app.songs[0].selected = true;
+    let mut second = app.songs[0].clone();
+    second.path = dir.path().join("other.flac");
+    std::fs::copy(&path, &second.path)?;
+    second.version = stamp(&second.path)?;
+    second.tags[5] = "8".into();
+    app.songs.push(second);
+    let ctx = super::eg::Context::default();
+    let _ = ctx.run(Default::default(), |ctx| app.tag_editor(ctx));
+    assert!(app.enabled[0] && app.enabled[4]);
+    assert!(!app.enabled[5] && app.mixed[5]);
+    assert!(!app.enabled[9]);
+    app.enabled[4] = false;
+    let _ = ctx.run(Default::default(), |ctx| app.tag_editor(ctx));
+    assert!(!app.enabled[4]);
+    app.edits[0] = "New shared artist".into();
+    assert_eq!(app.plan()?[1].tags[5], "8");
     Ok(())
 }
 
@@ -588,6 +607,7 @@ fn corrupt_file_stops_verified_batch() -> Result<()> {
         tab: 1,
         ..Default::default()
     };
+    app.browser.prefs.write_workers = 1;
     let good = tmp.path().join("first.flac");
     assert!(Command::new("ffmpeg")
         .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=1"])
@@ -937,4 +957,14 @@ fn rollback_preserves_original_and_recovery_map() -> Result<()> {
         .unwrap();
     assert!(super::recovery::report(&entry)?.contains("first.flac"));
     Ok(())
+}
+
+#[test]
+fn parallel_write_preferences() {
+    let mut prefs: super::Prefs = serde_json::from_str("{}").unwrap();
+    assert_eq!(prefs.write_workers, 8);
+    prefs.write_workers = 3;
+    let saved: super::Prefs =
+        serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+    assert_eq!(saved.write_workers, 3);
 }

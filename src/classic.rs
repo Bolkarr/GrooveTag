@@ -237,7 +237,11 @@ impl App {
                 },
             );
             let field = if i == 10 || i == 9 {
-                TextEdit::multiline(&mut self.edits[i]).desired_rows(2)
+                TextEdit::multiline(&mut self.edits[i]).desired_rows(if i == 9 && !self.extra {
+                    5
+                } else {
+                    2
+                })
             } else {
                 TextEdit::singleline(&mut self.edits[i])
             };
@@ -554,10 +558,6 @@ fn tool(ui: &mut Ui, icon: usize, tip: &str) -> bool {
                 blue,
             );
         }
-        2 => {
-            p.circle_stroke(c - vec2(2., 2.), 5., Stroke::new(2_f32, blue));
-            line(vec2(2., 2.), vec2(7., 7.));
-        }
         3 | 4 => {
             p.rect_stroke(
                 Rect::from_center_size(c, vec2(15., 14.)),
@@ -631,9 +631,7 @@ impl App {
             if tool(ui, 1, "Refresh") {
                 self.navigate(Path::new(&self.address.clone()))
             }
-            if tool(ui, 2, "Find in file list") {
-                ui.memory_mut(|m| m.request_focus(Id::new("quick-filter")))
-            }
+            ui.menu_button("Find", |ui| self.filters(ui));
             ui.separator();
             ui.add_enabled_ui(!self.scanning(), |ui| {
                 self.transport(ui);

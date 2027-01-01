@@ -2,6 +2,14 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [2.8.3-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.3-rc.1) — Editing and parallel processing
+
+- Tag and cover batches default to eight parallel files. Choose 1–16 under Options → Parallel tag writes. Renames stay sequential. Backup, audio verification and recovery checks remain enabled.
+- The Tag Editor opens with populated shared values checked. Mixed and empty fields stay unchecked. Close discards pending edits. Save and Previous and Save and Next remain available for individual tracks.
+- Browse previews a local JPEG or PNG. Apply reviews the cover change for checked tracks. Columns sits beside Open, folder controls share a row, and Find contains search and watch controls.
+- Resize the conversion window to see more destinations. Convert and Cancel share a row. Conversion and ReplayGain start with up to eight workers, limited by available CPUs.
+- Online batch completion places Close in the lower right.
+
 ## [2.8.2-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.2-rc.1) — Backup verification and online track comparison
 
 - Tag saves now recheck a backup if the filesystem reports a changed file stamp during verification. GrooveTag accepts the new stamp only after a stable reread matches the original SHA-256. Changed bytes, linked backups and unstable files still stop the save.
@@ -82,7 +90,7 @@ Cache metadata on disk is on by default. The private database under $XDG_CACHE_H
 
 In F5 → Lyrics, open a matching LRC file or edit timing from a search result. For a single MP3, choose Embed / replace GrooveTag SYLT only and confirm Write timed lyrics now. This saves timing separately from staged edits. Plain lyrics are preserved. Open GrooveTag SYLT reads the embedded timing. ID3v2.3 and v2.4 use milliseconds. Existing third-party or multiple SYLT frames block replacement. Use LRC for other formats. Keep a backup before editing.
 
-Choose a field and enter filter text, then use Saved searches → Save current filter. Restoring a search clears hidden-row and audit filters. Previously checked tracks remain checked. Settings persist on normal exit.
+Open Find, choose a field and enter filter text, then use Saved searches → Save current filter. Restoring a search clears hidden-row and audit filters. Previously checked tracks remain checked. Settings persist on normal exit.
 
 Watch checks the open tree every 30 seconds while the main window is idle. Review new, changed and missing paths before deciding to reload. Reload discards staged edits and selection. Monitoring stops when you change folders or exit. It never writes music or downloads tags. Changes are detected from filesystem metadata, so use archive verification for content checks.
 

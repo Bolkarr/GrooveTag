@@ -9,7 +9,7 @@ pub struct Editor {
     info: String,
     frames: Vec<String>,
     error: String,
-    confirm_discard: bool,
+
     confirm_timed: bool,
     lyrics_file: String,
     lookup: crate::lyrics::Lookup,
@@ -21,7 +21,7 @@ fn export(path: &str, data: &[u8]) -> Result<()> {
 }
 
 impl App {
-    fn queue_art(&mut self, ctx: &eg::Context, p: &Path) -> Result<()> {
+    pub(super) fn queue_art(&mut self, ctx: &eg::Context, p: &Path) -> Result<()> {
         ensure!(
             p.is_file() && p.metadata()?.len() <= 12_000_000,
             "Choose a JPEG or PNG up to 12 MB"
@@ -275,6 +275,13 @@ impl App {
         if let Some(i) = first {
             let p = self.songs[i].path.clone();
             if self.editor.path.as_ref() != Some(&p) {
+                if !self.copied {
+                    for i in 0..LABEL.len() {
+                        if !self.mixed[i] && !self.edits[i].is_empty() && !(self.swap && i < 2) {
+                            self.enabled[i] = true;
+                        }
+                    }
+                }
                 self.editor = Editor {
                     path: Some(p.clone()),
                     ..Default::default()
@@ -408,7 +415,7 @@ impl App {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
                 format!(
-                    "{hidden} checked files are hidden. Review the preview to apply this batch."
+                    "{hidden} checked files are hidden. Close and choose Edit → Show All before applying."
                 ),
             );
         }
@@ -456,25 +463,7 @@ impl App {
             ui.colored_label(ui.visuals().error_fg_color, &self.editor.error);
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Select populated").clicked() {
-                for i in 0..LABEL.len() {
-                    self.enabled[i] = !self.edits[i].is_empty() && !self.mixed[i]
-                }
-            }
-            if ui.button("Select none").clicked() {
-                self.enabled.fill(false)
-            }
-            if ui.button("Clear checked").clicked() {
-                for i in 0..LABEL.len() {
-                    if self.enabled[i] {
-                        self.edits[i].clear()
-                    }
-                }
-            }
             if self.browser.single.is_some() {
-                if let Some(path) = self.browser.single.as_ref() {
-                    self.player.preview(ui, path);
-                }
                 let visible = self.rows();
                 let pos = visible
                     .iter()
@@ -496,29 +485,25 @@ impl App {
                 }
             }
             if ui
-                .button("Cancel")
+                .button("Close")
                 .on_hover_text("Discard staged edits")
                 .clicked()
+                || ui.input(|i| i.key_pressed(Key::Escape))
             {
-                self.editor.confirm_discard = true;
-            }
-            if ui.button("Back").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                 self.extra = false;
-            }
-            if ui.button("Preview changes").clicked() {
-                match self.plan() {
-                    Ok(j) => {
-                        self.jobs = j;
-                        self.extra = false
-                    }
-                    Err(e) => self.editor.error = format!("{e:#}"),
+                self.reset();
+                self.editor = Editor::default();
+                if let Some(i) = self
+                    .songs
+                    .iter()
+                    .position(|s| Some(&s.path) == self.browser.focus.as_ref())
+                {
+                    self.inspect(i, &ctx);
                 }
+                return;
             }
             if ui
-                .add_enabled(
-                    count > 0 && hidden == 0,
-                    Button::new(format!("Apply  ({count})")).min_size(vec2(105., 24.)),
-                )
+                .add_enabled(count > 0 && hidden == 0, Button::new("Apply"))
                 .on_hover_text("Save directly with backups")
                 .clicked()
             {
@@ -539,25 +524,6 @@ impl App {
                 }
             }
         });
-        if self.editor.confirm_discard {
-            ui.horizontal(|ui| {
-                ui.label("Discard all staged tag and cover edits?");
-                if ui.button("Discard edits").clicked() {
-                    self.extra = false;
-                    self.reset();
-                    if let Some(i) = self
-                        .songs
-                        .iter()
-                        .position(|s| Some(&s.path) == self.browser.focus.as_ref())
-                    {
-                        self.inspect(i, &ctx);
-                    }
-                }
-                if ui.button("Keep editing").clicked() {
-                    self.editor.confirm_discard = false;
-                }
-            });
-        }
     }
 }
 // ID3v2.4.0 native frames, section 4 index, https://id3.org/id3v2.4.0-frames

@@ -1499,8 +1499,12 @@ impl App {
             ui.heading(&self.status);
         }
         self.progress_rows(ui, ui.available_height() - 55.);
-        if self.writing.is_none() && ui.button("Close").clicked() {
-            web.close = true;
+        if self.writing.is_none() {
+            ui.with_layout(Layout::bottom_up(Align::Max), |ui| {
+                if ui.button("Close").clicked() {
+                    web.close = true;
+                }
+            });
         }
     }
     pub fn web_window(&mut self, ctx: &eg::Context) {

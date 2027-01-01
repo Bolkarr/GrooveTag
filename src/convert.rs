@@ -755,7 +755,7 @@ impl App {
         let c = &mut self.converter;
         c.open = true;
         if c.workers == 0 {
-            c.workers = cpu_count().min(4);
+            c.workers = cpu_count().min(8);
             c.template = "{folder} [{format}]".into();
             c.location = 2;
         }
@@ -807,12 +807,17 @@ impl App {
             c.path = "Converted".into();
         }
         let profiles = &mut self.browser.prefs.exports;
-        dialog(ctx, "convert", "Convert lossless files".into(), |ui| {
-            ScrollArea::vertical()
-                .id_salt("conversion_panel")
-                .max_height((ctx.screen_rect().height() - 110.).max(220.))
-                .show(ui, |ui| {
-                    ui.set_width(760.);
+        let size = vec2(840., 560.);
+        Window::new("Convert lossless files")
+            .collapsible(false)
+            .resizable(true)
+            .default_size(size)
+            .min_size(size)
+            .default_pos(ctx.screen_rect().center() - size * 0.5)
+            .show(ctx, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    let mut footer = false;
+                    let mut cancel = false;
                     ui.label("FLAC, ALAC, APE or integer PCM tracks • Originals stay in place");
                     let busy = c.pending.is_some();
                     ui.add_enabled_ui(!busy, |ui| {
@@ -967,7 +972,12 @@ impl App {
                             Ok((base, jobs))
                         }) {
                             Ok((base, jobs)) => {
-                                ScrollArea::vertical().id_salt("destinations").max_height(125.).show_rows(
+                                ScrollArea::vertical()
+                                    .id_salt("destinations")
+                                    .scroll_bar_visibility(eg::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                                    .auto_shrink([false, false])
+                                    .max_height((ui.available_height() - 64.).max(42.))
+                                    .show_rows(
                                     ui,
                                     ui.text_style_height(&TextStyle::Body),
                                     jobs.len(),
@@ -978,8 +988,13 @@ impl App {
                                         }
                                     },
                                 );
-                                let direct = c.queue.is_empty() && ui.button(format!("Convert {} files", jobs.len())).clicked();
-                                if direct || ui.button("Add preview to queue").clicked() {
+                                footer = true;
+                                let (direct, add) = ui.horizontal(|ui| {
+                                    let direct = c.queue.is_empty() && ui.button(format!("Convert {} files", jobs.len())).clicked();
+                                    cancel = ui.button("Cancel").clicked();
+                                    (direct, ui.button("Add preview to queue").clicked())
+                                }).inner;
+                                if direct || add {
                                     let targets: std::collections::HashSet<_> = jobs.iter().map(|(_, dest)| dest).collect();
                                     if c.queue.iter().any(|q| {
                                         q.jobs.iter().any(|(_, dest)| targets.contains(dest)) || (q.write_list && c.playlist && q.base == base)
@@ -1063,13 +1078,17 @@ impl App {
                                 c.report.clear();
                                 c.log.clear();
                             }
-                            if ui.button("Close").clicked() {
-                                c.queue.clear();
-                                c.open = false;
-                                c.report.clear();
-                                c.log.clear();
+                            if !footer {
+                                cancel = ui.button("Cancel").clicked();
                             }
                         });
+                    }
+                    if cancel {
+                        c.queue.clear();
+                        c.open = false;
+                        c.report.clear();
+                        c.log.clear();
+                        return;
                     }
                     if !c.report.is_empty() {
                         ui.label(&c.report);
@@ -1083,7 +1102,6 @@ impl App {
                                 ui.label(line);
                             }
                         });
-                });
         });
     }
 }

@@ -38,6 +38,7 @@ const TAG: [usize; 16] = [0, 0, 2, 1, 3, 4, 5, 0, 0, 0, 6, 7, 8, 9, 0, 0];
 pub struct Prefs {
     pub shallow: bool,
     pub rollback: bool,
+    pub write_workers: usize,
     pub preserve_time: bool,
     pub retain: bool,
     cache_enabled: bool,
@@ -71,6 +72,7 @@ impl Default for Prefs {
         Self {
             shallow: false,
             rollback: false,
+            write_workers: 8,
             preserve_time: false,
             retain: false,
             cache_enabled: true,
@@ -729,6 +731,23 @@ impl App {
                 b.show_new = true;
                 b.new_name.clear()
             }
+            if ui
+                .small_button("Root /")
+                .on_hover_text("Show the system tree without changing the file list")
+                .clicked()
+            {
+                b.folders.top();
+            }
+            if ui
+                .small_button("Current")
+                .on_hover_text("Reveal the open folder in the tree")
+                .clicked()
+            {
+                b.folders.locate(&self.root);
+            }
+            if ui.small_button("Refresh tree").clicked() {
+                b.folders.refresh();
+            }
         });
         if b.show_new {
             ui.text_edit_singleline(&mut b.new_name);
@@ -790,32 +809,13 @@ impl App {
                 }
             });
         ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .small_button("Root /")
-                .on_hover_text("Show the system tree without changing the file list")
-                .clicked()
-            {
-                b.folders.top();
-            }
-            if ui
-                .small_button("Current")
-                .on_hover_text("Reveal the open folder in the tree")
-                .clicked()
-            {
-                b.folders.locate(&self.root);
-            }
-            if ui.small_button("Refresh tree").clicked() {
-                b.folders.refresh();
-            }
-        });
         b.folders.update(ui.ctx(), &self.root, b.prefs.hidden);
         b.folders.show(ui, &self.root, &mut go);
         if let Some(p) = go {
             self.navigate(&p)
         }
     }
-    fn columns(&mut self, ui: &mut Ui) {
+    pub fn columns(&mut self, ui: &mut Ui) {
         let p = &mut self.browser.prefs;
         for (pos, k) in p.columns.clone().into_iter().enumerate() {
             ui.horizontal(|ui| {
@@ -865,14 +865,6 @@ impl App {
                     .desired_width(170.)
                     .hint_text("Filter tracks…"),
             );
-            for (n, label) in ["Invert", "Hide Selected Files", "Show All"]
-                .iter()
-                .enumerate()
-            {
-                if ui.button(*label).clicked() {
-                    self.select_rows(n + 2)
-                }
-            }
             if self.albums.filter.is_some() {
                 ui.label("Album audit filter active");
             }
@@ -914,7 +906,6 @@ impl App {
             if self.browser.watch.menu(ui) {
                 self.navigate(&self.root.clone());
             }
-            ui.menu_button("Columns", |ui| self.columns(ui));
         });
     }
     // Parent paths sort before their descendants, even for a descending tag sort.
@@ -1525,6 +1516,10 @@ impl App {
                     }
                 }
                 ui.horizontal(|ui| {
+                    ui.label("Parallel tag writes");
+                    ui.add(DragValue::new(&mut p.write_workers).range(1..=16));
+                });
+                ui.horizontal(|ui| {
                     ui.label("Scan workers");
                     ui.add(
                         DragValue::new(&mut p.scan_workers).range(1..=convert::cpu_count().min(8)),
@@ -1554,17 +1549,6 @@ impl App {
                 }
                 ui.hyperlink_to("Project guide", "https://github.com/Bolkarr/GrooveTag");
             });
-            ui.separator();
-            if ui
-                .button(if self.browser.prefs.collapsed {
-                    "Show Tools Bar (F8)"
-                } else {
-                    "Hide Tools Bar (F8)"
-                })
-                .clicked()
-            {
-                self.browser.prefs.collapsed ^= true
-            }
         });
     }
 }
