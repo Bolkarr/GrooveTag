@@ -2,6 +2,12 @@
 
 Each version links to its GitHub notes and downloads. All versions below are prereleases. See the [guide](GUIDE.md) for current behavior and the [roadmap](ROADMAP.md) for proposed work.
 
+## [2.8.1-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.1-rc.1) — System folder tree
+
+The lower-left folder tree now starts at the Linux filesystem root (/). Use + and − to browse drives and folders without scanning music. Click a folder name to load it in Address and the main file list.
+
+Up opens the parent with its immediate folders and audio files. Use Load all subfolders to include nested albums from that view. System roots such as / and /mnt stay in direct browsing mode. Opening an ordinary music folder still loads its nested tracks for batch editing.
+
 ## [2.8.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.0-rc.1) — Archive analysis and artwork
 
 The upgrade from 2.3 includes four intermediate development milestones and the 2.8 artwork and peak checks. Only 2.8 RC 1 was packaged in this series.

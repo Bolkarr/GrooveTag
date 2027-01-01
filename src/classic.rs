@@ -626,9 +626,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
             if tool(ui, 0, "Parent folder") {
-                if let Some(p) = self.root.clone().parent() {
-                    self.navigate(p)
-                }
+                self.up_folder()
             }
             if tool(ui, 1, "Refresh") {
                 self.navigate(Path::new(&self.address.clone()))

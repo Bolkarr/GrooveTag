@@ -1,10 +1,18 @@
-## GrooveTag 2.8 release candidate
+## GrooveTag 2.8.1 release candidate
 
 Use Help to check your running version. Use the sections below to review the current features.
 
 ## First album
 
 Start with a copy of one album and keep an independent backup. Install FFmpeg and FFprobe for verified saves, FFplay for playback and curl for web searches. Open a folder in the address bar. GrooveTag includes non-hidden subfolders automatically and skips symlinks. Use the header checkbox to select all matching tracks, including collapsed branches. A filter can hide checked tracks. Use Show All before applying a batch.
+
+## Browse drives and folders
+
+The lower-left folder tree now starts at the Linux filesystem root (/). Use + and − to browse drives and folders without scanning music. Click a folder name to load it in Address and the main file list.
+
+Up opens the parent with its immediate folders and audio files. Use Load all subfolders to include nested albums from that view. System roots such as / and /mnt stay in direct browsing mode. Opening an ordinary music folder still loads its nested tracks for batch editing.
+
+Root / scrolls the tree to the top without changing the music list. Current reveals the open folder again. Refresh tree reloads folder names only. The regular Refresh keeps the current scan scope. In Current folder only mode, the header checkbox applies to the tracks loaded directly in that folder. Choose Load all subfolders first for a collection-wide edit.
 
 ## Batch editing a collection
 
@@ -107,7 +115,7 @@ Open the same library root and choose **Interrupted save • Review backups**. S
 
 From 2.0, the updater requires GitHub’s asset digest and a Sigstore bundle for the exact tag. The first update downloads a pinned Cosign executable into the private cache. If verification fails the existing application stays installed. To verify a manual download with Cosign, download the adjacent signature bundle and run
 
-    cosign verify-blob --bundle GrooveTag-2.8.0-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.8.0-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.8.0-rc.1-x86_64.AppImage
+    cosign verify-blob --bundle GrooveTag-2.8.1-rc.1-x86_64.AppImage.sigstore.json --certificate-identity https://github.com/Bolkarr/GrooveTag/.github/workflows/appimage.yml@refs/tags/v2.8.1-rc.1 --certificate-oidc-issuer https://token.actions.githubusercontent.com GrooveTag-2.8.1-rc.1-x86_64.AppImage
 
 
 Starting with 1.0 RC 2 the AppImage checks GitHub on startup using curl. Help shows the status and lets you disable startup updates or check manually. Release candidates accept newer release candidates and stable versions. Stable builds accept stable releases only. Package installations use their package manager.

@@ -1,3 +1,4 @@
+mod folders;
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -35,6 +36,7 @@ const TAG: [usize; 16] = [0, 0, 2, 1, 3, 4, 5, 0, 0, 0, 6, 7, 8, 9, 0, 0];
 #[derive(Deserialize, Serialize)]
 #[serde(default)]
 pub struct Prefs {
+    pub shallow: bool,
     pub rollback: bool,
     pub preserve_time: bool,
     pub retain: bool,
@@ -67,6 +69,7 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            shallow: false,
             rollback: false,
             preserve_time: false,
             retain: false,
@@ -141,6 +144,7 @@ impl Prefs {
     }
 }
 struct Worker {
+    shallow: bool,
     stop: Arc<AtomicBool>,
     found: Arc<AtomicUsize>,
     skipped: Arc<AtomicUsize>,
@@ -170,8 +174,7 @@ pub struct Browser {
     pub folder_tex: Option<TextureHandle>,
     pub folder_bytes: Option<Vec<u8>>,
     pub folder_drop: Option<Rect>,
-    expanded: HashSet<PathBuf>,
-    children: HashMap<PathBuf, Vec<PathBuf>>,
+    folders: folders::Folders,
     sort: Vec<(usize, bool)>,
     new_name: String,
     pub show_new: bool,
@@ -272,7 +275,28 @@ fn indent(depth: usize) -> f32 {
 }
 
 impl App {
+    pub fn open_startup_folder(&mut self, p: &Path) {
+        self.open_folder(
+            p,
+            self.browser.prefs.last == p && self.browser.prefs.shallow,
+        )
+    }
+    pub fn up_folder(&mut self) {
+        let path = self
+            .browser
+            .worker
+            .as_ref()
+            .map(|w| &w.root)
+            .unwrap_or(&self.root);
+        if let Some(parent) = path.parent().map(Path::to_owned) {
+            self.open_folder(&parent, true)
+        }
+    }
     pub fn navigate(&mut self, p: &Path) {
+        let shallow = p == self.root && self.browser.prefs.shallow;
+        self.open_folder(p, shallow)
+    }
+    fn open_folder(&mut self, p: &Path, shallow: bool) {
         self.browser.worker = None;
         self.browser.after_write = false;
         if p.as_os_str().is_empty() {
@@ -287,8 +311,10 @@ impl App {
                 return;
             }
         };
+        let shallow = shallow || folders::navigation_root(&root);
         let (tx, result) = channel();
         let worker = Worker {
+            shallow,
             stop: Arc::default(),
             found: Arc::default(),
             skipped: Arc::default(),
@@ -311,10 +337,21 @@ impl App {
             .scan_workers
             .clamp(1, convert::cpu_count().min(8));
         std::thread::spawn(move || {
-            let result = library::cache::browse(&root, cache.as_deref(), workers, &stop, |n, e| {
-                found.store(n, Ordering::Relaxed);
-                errors.store(e, Ordering::Relaxed);
-            })
+            let result = if shallow {
+                let mut songs = Vec::new();
+                let mut skipped = 0;
+                library::scan(&root, false, &mut songs, &mut skipped, &|n, e| {
+                    found.store(n, Ordering::Relaxed);
+                    errors.store(e, Ordering::Relaxed);
+                    !stop.load(Ordering::Relaxed)
+                })
+                .map(|_| (songs, skipped, 0))
+            } else {
+                library::cache::browse(&root, cache.as_deref(), workers, &stop, |n, e| {
+                    found.store(n, Ordering::Relaxed);
+                    errors.store(e, Ordering::Relaxed);
+                })
+            }
             .map(|(mut songs, skipped, hits)| {
                 songs.sort_by(|a, b| {
                     a.path
@@ -374,6 +411,7 @@ impl App {
                 };
                 let previous = self.browser.focus.clone();
                 self.install(w.root.clone(), songs, skipped);
+                self.browser.prefs.shallow = w.shallow;
                 self.browser.recovery_notice = pending;
                 if hits > 0 {
                     self.status.push_str(&format!(" • {hits} cached"));
@@ -430,11 +468,7 @@ impl App {
         b.anchor = None;
         b.skipped = skipped;
         b.sort = vec![(0, false)];
-        b.children.clear();
-        b.expanded.insert(root.clone());
-        if let Some(parent) = root.parent() {
-            b.expanded.insert(parent.into());
-        }
+        b.folders.locate(&root);
         b.prefs.last = root.clone();
         b.prefs.recent.retain(|p| p != &root);
         b.prefs.recent.insert(0, root);
@@ -665,67 +699,6 @@ pub fn accent(ui: &Ui) -> Color32 {
         Color32::from_rgb(0, 100, 92)
     }
 }
-fn branch(
-    ui: &mut Ui,
-    b: &mut Browser,
-    p: &Path,
-    current: &Path,
-    depth: usize,
-    go: &mut Option<PathBuf>,
-) {
-    let open = b.expanded.contains(p);
-    ui.horizontal(|ui| {
-        ui.add_space(depth as f32 * 12.);
-        if ui.small_button(if open { "−" } else { "+" }).clicked() {
-            if open {
-                b.expanded.remove(p);
-            } else {
-                b.expanded.insert(p.to_owned());
-            }
-        }
-        classic::folder_icon(ui);
-        let name = if depth == 0 {
-            p.display().to_string()
-        } else {
-            p.file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned()
-        };
-        if ui
-            .add(SelectableLabel::new(current == p, name))
-            .on_hover_text(p.display().to_string())
-            .clicked()
-        {
-            *go = Some(p.to_owned())
-        }
-    });
-    if open && depth < 40 {
-        let kids = b
-            .children
-            .entry(p.into())
-            .or_insert_with(|| {
-                let mut v: Vec<_> = p
-                    .read_dir()
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .filter(|e| {
-                        e.file_type().is_ok_and(|t| t.is_dir())
-                            && e.file_name() != ".groovetag-backups"
-                            && (b.prefs.hidden || !e.file_name().to_string_lossy().starts_with('.'))
-                    })
-                    .map(|e| e.path())
-                    .collect();
-                v.sort();
-                v
-            })
-            .clone();
-        for child in kids {
-            branch(ui, b, &child, current, depth + 1, go)
-        }
-    }
-}
 impl App {
     pub fn tree(&mut self, ui: &mut Ui) {
         let mut go = None;
@@ -785,36 +758,59 @@ impl App {
             });
         }
         ui.separator();
-        ScrollArea::both().id_salt("tree").show(ui, |ui| {
-            ui.label(RichText::new("PLACES").small().strong());
-            let h = home();
-            for (name, p) in [
-                ("Home", h.clone()),
-                ("Music", h.join("Music")),
-                ("File system", "/".into()),
-                ("Media", "/media".into()),
-                ("Drives", "/run/media".into()),
-                ("Mounts", "/mnt".into()),
-            ] {
-                if p.is_dir() && ui.selectable_label(self.root == p, name).clicked() {
-                    go = Some(p)
+        ScrollArea::vertical()
+            .max_height((ui.available_height() * 0.3).min(160.))
+            .id_salt("places")
+            .show(ui, |ui| {
+                ui.label(RichText::new("PLACES").small().strong());
+                let h = home();
+                for (name, p) in [
+                    ("Home", h.clone()),
+                    ("Music", h.join("Music")),
+                    ("File system", "/".into()),
+                    ("Media", "/media".into()),
+                    ("Drives", "/run/media".into()),
+                    ("Mounts", "/mnt".into()),
+                ] {
+                    if ui
+                        .selectable_label(self.root == p, name)
+                        .on_hover_text(p.display().to_string())
+                        .clicked()
+                    {
+                        go = Some(p)
+                    }
                 }
-            }
-            for p in &b.prefs.favorites {
-                if ui
-                    .selectable_label(&self.root == p, format!("★ {}", p.display()))
-                    .clicked()
-                {
-                    go = Some(p.clone())
+                for p in &b.prefs.favorites {
+                    if ui
+                        .selectable_label(&self.root == p, format!("★ {}", p.display()))
+                        .clicked()
+                    {
+                        go = Some(p.clone())
+                    }
                 }
+            });
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .small_button("Root /")
+                .on_hover_text("Show the system tree without changing the file list")
+                .clicked()
+            {
+                b.folders.top();
             }
-            ui.separator();
-            ui.label(RichText::new("FOLDERS").small().strong());
-            if !self.root.as_os_str().is_empty() {
-                let parent = self.root.parent().unwrap_or(&self.root);
-                branch(ui, b, parent, &self.root, 0, &mut go)
+            if ui
+                .small_button("Current")
+                .on_hover_text("Reveal the open folder in the tree")
+                .clicked()
+            {
+                b.folders.locate(&self.root);
+            }
+            if ui.small_button("Refresh tree").clicked() {
+                b.folders.refresh();
             }
         });
+        b.folders.update(ui.ctx(), &self.root, b.prefs.hidden);
+        b.folders.show(ui, &self.root, &mut go);
         if let Some(p) = go {
             self.navigate(&p)
         }
@@ -1023,6 +1019,69 @@ impl App {
         view
     }
     pub fn table(&mut self, ui: &mut Ui) {
+        if self.browser.prefs.shallow && !self.scanning() {
+            let mut go = None;
+            ui.horizontal_wrapped(|ui| {
+                ui.strong("Current folder only");
+                if !folders::navigation_root(&self.root)
+                    && ui.button("Load all subfolders").clicked()
+                {
+                    go = Some(self.root.clone());
+                }
+            });
+            match self.browser.folders.immediate(&self.root) {
+                Some(Ok(dirs)) => {
+                    let height = if self.songs.is_empty() {
+                        ui.available_height()
+                    } else {
+                        ui.available_height() * 0.35
+                    };
+                    ScrollArea::vertical()
+                        .id_salt(("child-dirs", &self.root))
+                        .max_height(height)
+                        .show_rows(ui, 22., dirs.len(), |ui, range| {
+                            for i in range {
+                                let path = &dirs[i];
+                                ui.horizontal(|ui| {
+                                    classic::folder_icon(ui);
+                                    if ui
+                                        .selectable_label(
+                                            false,
+                                            path.file_name()
+                                                .unwrap_or_default()
+                                                .to_string_lossy()
+                                                .as_ref(),
+                                        )
+                                        .clicked()
+                                    {
+                                        go = Some(path.clone())
+                                    }
+                                });
+                            }
+                        });
+                }
+                Some(Err(e)) => {
+                    ui.label(e);
+                }
+                None => {
+                    ui.label("Loading folders…");
+                }
+            }
+            if let Some(path) = go {
+                self.open_folder(&path, false);
+                return;
+            }
+            if self.songs.is_empty()
+                && self
+                    .browser
+                    .folders
+                    .immediate(&self.root)
+                    .is_some_and(|r| r.as_ref().is_ok_and(|dirs| !dirs.is_empty()))
+            {
+                return;
+            }
+            ui.separator();
+        }
         let view = self.projected();
         let (rows, tree) = view.as_ref();
         if rows.is_empty() {
@@ -1030,6 +1089,8 @@ impl App {
             ui.centered_and_justified(|ui| {
                 ui.label(if self.scanning() {
                     "Scanning folder…"
+                } else if self.songs.is_empty() && self.browser.prefs.shallow {
+                    "No tracks directly in this folder."
                 } else if self.songs.is_empty() {
                     "No playable tracks in this folder or its subfolders."
                 } else {
@@ -1480,7 +1541,7 @@ impl App {
                 });
 
                 if ui.checkbox(&mut p.hidden, "Show hidden folders").changed() {
-                    self.browser.children.clear()
+                    self.browser.folders.refresh()
                 }
             });
             ui.menu_button("Help", |ui| {

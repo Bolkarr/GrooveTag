@@ -1292,7 +1292,7 @@ fn main() -> eframe::Result {
                         home
                     }
                 });
-            a.navigate(&p);
+            a.open_startup_folder(&p);
             Ok(Box::new(a))
         }),
     )

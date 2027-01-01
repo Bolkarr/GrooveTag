@@ -1,6 +1,6 @@
 # GrooveTag roadmap
 
-**Current public build — [2.8.0-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.0-rc.1)**
+**Current public build — [2.8.1-rc.1](https://github.com/Bolkarr/GrooveTag/releases/tag/v2.8.1-rc.1)**
 
 [Release history](CHANGELOG.md) · [Test checklist](TODO.md) · [Guide](GUIDE.md)
 
@@ -23,6 +23,7 @@ The 2.8 RC 1 download includes all five milestones since 2.3. The [changelog](CH
 | 2.6 | Sampled spectrograms and high-rate advisories | First channel only. |
 | 2.7 | Longer audio alignment and comparison guidance | Review matches manually. |
 | 2.8 | Artwork candidate ranking and peak warnings | Minimalist covers and loud masters can trigger warnings. |
+| 2.8.1 | System folder tree, direct parent browsing and recursive album loading | Only mounted filesystems are available. |
 
 ## Next decision — stable readiness
 
